@@ -12,9 +12,19 @@ from app.schemas.case_tracking import (
     UpdateTrackingStatusRequest,
     UpdateComplaintStatusRequest,
     ComplaintStatus,
-    ToggleChecklistItemRequest
+    ToggleChecklistItemRequest,
+    BankEmailDraft,
+    SendBankEmailRequest,
+    ReminderSummaryResponse,
+    ReminderNotification,
+    DemoAdvanceClockRequest
 )
-from app.services.case_tracking_service import case_tracking_service, DEFAULT_OFFICIAL_LINKS
+from app.services.case_tracking_service import (
+    case_tracking_service,
+    DEFAULT_OFFICIAL_LINKS,
+    ChecklistOrderError
+)
+from app.services.reminder_service import reminder_service
 from app.services.auth_service import auth_service
 from app.services.dashboard_service import dashboard_service
 
@@ -38,7 +48,7 @@ def get_case_tracking_detail(case_id: str, authorization: Optional[str] = Header
     user = auth_service.get_current_user(token)
     victim_id = user.id if user else "user_demo_772"
 
-    tracking = case_tracking_service.get_case_tracking(case_id, victim_id)
+    tracking = case_tracking_service.get_case_tracking(case_id, victim_id, current_user=user)
     return ApiResponse(
         success=True,
         message=f"Tracking details loaded for case '{tracking.case_number}'.",
@@ -57,7 +67,7 @@ def get_emergency_dashboard(case_id: str, authorization: Optional[str] = Header(
     user = auth_service.get_current_user(token)
     victim_id = user.id if user else "user_demo_772"
 
-    data = case_tracking_service.get_emergency_dashboard(case_id, victim_id)
+    data = case_tracking_service.get_emergency_dashboard(case_id, victim_id, current_user=user)
     return ApiResponse(
         success=True,
         message="Emergency dashboard data loaded.",
@@ -236,8 +246,8 @@ def toggle_checklist_item(
     authorization: Optional[str] = Header(None)
 ):
     """
-    Marks an action checklist item as completed or incomplete.
-    Automatically logs a corresponding event in the case timeline.
+    Marks an action checklist item as completed or incomplete in strict guided order.
+    Records completion timestamp and elapsed duration, and logs a timeline event.
     """
     token = extract_token(authorization)
     user = auth_service.get_current_user(token)
@@ -248,15 +258,149 @@ def toggle_checklist_item(
             case_id=case_id,
             victim_id=victim_id,
             item_id=item_id,
-            is_completed=payload.is_completed
+            is_completed=payload.is_completed,
+            current_user=user
         )
         return ApiResponse(
             success=True,
             message="Checklist item updated.",
             data=tracking
         )
+    except ChecklistOrderError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.get("/cases/{case_id}/bank-email-draft", response_model=ApiResponse[BankEmailDraft])
+def get_bank_email_draft(case_id: str, authorization: Optional[str] = Header(None)):
+    """
+    R2: Drafts a structured Bank Fraud Alert & Lien Request email pre-filled with
+    all extracted/verified transaction details and victim contact info.
+    """
+    token = extract_token(authorization)
+    user = auth_service.get_current_user(token)
+    victim_id = user.id if user else "user_demo_772"
+
+    draft = case_tracking_service.generate_bank_email_draft(case_id, victim_id, current_user=user)
+    return ApiResponse(
+        success=True,
+        message=f"Bank fraud alert email drafted for {draft.victim_bank}.",
+        data=draft
+    )
+
+
+@router.post("/cases/{case_id}/bank-email-draft/send", response_model=ApiResponse[Any])
+def send_or_confirm_bank_email(
+    case_id: str,
+    payload: SendBankEmailRequest = Body(default=SendBankEmailRequest()),
+    authorization: Optional[str] = Header(None),
+):
+    """
+    R2: Dispatches the drafted bank fraud alert email (via SMTP if configured, or
+    confirms mailto/client dispatch), records exact timestamp, and updates checklist.
+    """
+    token = extract_token(authorization)
+    user = auth_service.get_current_user(token)
+    victim_id = user.id if user else "user_demo_772"
+
+    try:
+        result = case_tracking_service.send_or_confirm_bank_email(
+            case_id=case_id,
+            victim_id=victim_id,
+            payload=payload,
+            current_user=user,
+        )
+        return ApiResponse(
+            success=True,
+            message=result["delivery_message"],
+            data=result,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.get("/cases/{case_id}/reminders", response_model=ApiResponse[ReminderSummaryResponse])
+def get_case_reminders(case_id: str, authorization: Optional[str] = Header(None)):
+    """
+    R2: Evaluates live 30-minute SLA status for the active step and returns
+    dispatched reminder notifications.
+    """
+    token = extract_token(authorization)
+    user = auth_service.get_current_user(token)
+    victim_id = user.id if user else "user_demo_772"
+
+    summary = case_tracking_service.check_and_dispatch_reminders(case_id, victim_id, current_user=user)
+    return ApiResponse(
+        success=True,
+        message="Step SLA and reminder status retrieved.",
+        data=summary,
+    )
+
+
+@router.post("/cases/{case_id}/reminders/check", response_model=ApiResponse[ReminderSummaryResponse])
+def run_reminder_check(case_id: str, authorization: Optional[str] = Header(None)):
+    """
+    R2: Triggers an immediate 30-minute overdue check and dispatches any pending reminders.
+    """
+    token = extract_token(authorization)
+    user = auth_service.get_current_user(token)
+    victim_id = user.id if user else "user_demo_772"
+
+    summary = case_tracking_service.check_and_dispatch_reminders(case_id, victim_id, current_user=user)
+    return ApiResponse(
+        success=True,
+        message=f"SLA check complete. {summary.newly_dispatched_count} new reminder(s) dispatched.",
+        data=summary,
+    )
+
+
+@router.post("/cases/{case_id}/reminders/{reminder_id}/acknowledge", response_model=ApiResponse[ReminderNotification])
+def acknowledge_case_reminder(
+    case_id: str,
+    reminder_id: str,
+    authorization: Optional[str] = Header(None),
+):
+    """Marks a 30-minute overdue reminder alert as acknowledged by the citizen."""
+    try:
+        rem = reminder_service.acknowledge_reminder(case_id, reminder_id)
+        return ApiResponse(
+            success=True,
+            message="Reminder acknowledged.",
+            data=rem,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.post("/cases/{case_id}/reminders/demo-advance-clock", response_model=ApiResponse[ReminderSummaryResponse])
+def demo_advance_reminder_clock(
+    case_id: str,
+    payload: DemoAdvanceClockRequest = Body(default=DemoAdvanceClockRequest()),
+    authorization: Optional[str] = Header(None),
+):
+    """
+    MC-2 Demo / QA helper: Shifts the active step start time backward by N minutes
+    (default 31) so the real 30-minute SLA check detects overdue elapsed time and sends a reminder.
+    """
+    token = extract_token(authorization)
+    user = auth_service.get_current_user(token)
+    victim_id = user.id if user else "user_demo_772"
+
+    try:
+        summary = case_tracking_service.demo_advance_step_clock(
+            case_id=case_id,
+            victim_id=victim_id,
+            minutes=payload.minutes,
+            current_user=user,
+        )
+        return ApiResponse(
+            success=True,
+            message=f"Simulated {payload.minutes}m elapsed; {summary.newly_dispatched_count} reminder(s) dispatched.",
+            data=summary,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
 @router.get("/official-links", response_model=ApiResponse[List[OfficialLinkItem]])

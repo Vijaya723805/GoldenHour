@@ -1,9 +1,12 @@
 import uuid
 import json
+from urllib.parse import quote
 from pathlib import Path
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional, Any
 
+from app.core.config import settings
+from app.schemas.auth import UserProfile
 from app.schemas.case_tracking import (
     ActionStage,
     TrackingStatus,
@@ -15,12 +18,144 @@ from app.schemas.case_tracking import (
     OfficialLinkItem,
     ReadyDocumentItem,
     FollowUpInfo,
+    BankEmailDraft,
+    ActiveStepSlaStatus,
+    ReminderSummaryResponse,
+    SendBankEmailRequest,
     CaseTrackingDetail,
     EmergencyDashboardData
 )
 from app.services.dashboard_service import dashboard_service
+from app.services.auth_service import auth_service
+from app.services.reminder_service import reminder_service
 
 TRACKING_STORE_FILE = Path(__file__).resolve().parent.parent.parent / "uploads" / "tracking_store.json"
+
+
+class ChecklistOrderError(ValueError):
+    """Raised when a user tries to complete or undo checklist steps out of guided order."""
+    pass
+
+
+BANK_FRAUD_DIRECTORY: Dict[str, Dict[str, str]] = {
+    "sbi": {
+        "name": "State Bank of India (SBI)",
+        "email": "customercare@sbi.co.in",
+        "helpline": "1800111109 / 18001234",
+        "portal": "https://sbi.co.in/web/customer-care/cyber-security",
+    },
+    "hdfc": {
+        "name": "HDFC Bank",
+        "email": "report.fraud@hdfcbank.com",
+        "helpline": "18002026161 / 18602676161",
+        "portal": "https://www.hdfcbank.com/personal/useful-links/security",
+    },
+    "icici": {
+        "name": "ICICI Bank",
+        "email": "antiphishing@icicibank.com",
+        "helpline": "18002662 / 18001080",
+        "portal": "https://www.icicibank.com/cyber-security",
+    },
+    "axis": {
+        "name": "Axis Bank",
+        "email": "nodal.officer@axisbank.com",
+        "helpline": "18604195555 / 18605005555",
+        "portal": "https://www.axisbank.com/support/report-fraud",
+    },
+    "pnb": {
+        "name": "Punjab National Bank (PNB)",
+        "email": "care@pnb.co.in",
+        "helpline": "18001802222",
+        "portal": "https://www.pnbindia.in",
+    },
+    "kotak": {
+        "name": "Kotak Mahindra Bank",
+        "email": "nodal.officer@kotak.com",
+        "helpline": "18602662666",
+        "portal": "https://www.kotak.com/en/customer-service/grievance-redressal.html",
+    },
+    "yes": {
+        "name": "YES BANK",
+        "email": "yestouch@yesbank.in",
+        "helpline": "18001200",
+        "portal": "https://www.yesbank.in/security-at-yes-bank",
+    },
+    "canara": {
+        "name": "Canara Bank",
+        "email": "hodcs@canarabank.com",
+        "helpline": "18001030",
+        "portal": "https://canarabank.com",
+    },
+    "bob": {
+        "name": "Bank of Baroda",
+        "email": "gm.ops.ho@bankofbaroda.com",
+        "helpline": "18005700",
+        "portal": "https://www.bankofbaroda.in",
+    },
+    "union": {
+        "name": "Union Bank of India",
+        "email": "customercare@unionbankofindia.bank.in",
+        "helpline": "1800222244",
+        "portal": "https://www.unionbankofindia.co.in",
+    },
+    "paytm": {
+        "name": "Paytm Payments Bank",
+        "email": "cybercell@paytmbank.com",
+        "helpline": "01204456456",
+        "portal": "https://www.paytmbank.com",
+    },
+}
+
+
+def resolve_bank_contact(bank_name: Optional[str]) -> Dict[str, str]:
+    """Resolves official fraud desk email and helpline from bank name."""
+    if not bank_name:
+        return BANK_FRAUD_DIRECTORY["sbi"]
+    low = bank_name.lower()
+    if "hdfc" in low:
+        return BANK_FRAUD_DIRECTORY["hdfc"]
+    if "icici" in low:
+        return BANK_FRAUD_DIRECTORY["icici"]
+    if "axis" in low:
+        return BANK_FRAUD_DIRECTORY["axis"]
+    if "pnb" in low or "punjab national" in low:
+        return BANK_FRAUD_DIRECTORY["pnb"]
+    if "kotak" in low:
+        return BANK_FRAUD_DIRECTORY["kotak"]
+    if "yes" in low:
+        return BANK_FRAUD_DIRECTORY["yes"]
+    if "canara" in low:
+        return BANK_FRAUD_DIRECTORY["canara"]
+    if "baroda" in low or "bob" in low:
+        return BANK_FRAUD_DIRECTORY["bob"]
+    if "union" in low:
+        return BANK_FRAUD_DIRECTORY["union"]
+    if "paytm" in low:
+        return BANK_FRAUD_DIRECTORY["paytm"]
+    if "sbi" in low or "state bank" in low:
+        return BANK_FRAUD_DIRECTORY["sbi"]
+    return {
+        "name": bank_name,
+        "email": "customercare@sbi.co.in",
+        "helpline": "1930 / Bank Toll-Free",
+        "portal": "https://cybercrime.gov.in/",
+    }
+
+
+CORE_ACTION_KEY_BY_ID: Dict[str, str] = {
+    "chk_10m_1930": "CALL_1930",
+    "chk_10m_bank": "INFORM_BANK",
+    "chk_10m_evidence": "PRESERVE_EVIDENCE",
+    "chk_10m_instructions": "FOLLOW_INSTRUCTIONS",
+    "chk_1h_process": "PREPARE_REPORT_DATA",
+    "chk_1h_portal": "FILE_PORTAL",
+    "chk_1h_share_bank": "SEND_BANK_EMAIL",
+    "chk_1h_save_ref": "SAVE_REFERENCES",
+    "chk_24h_bank_followup": "BANK_FOLLOWUP",
+    "chk_24h_ack_details": "ARCHIVE_ACKNOWLEDGEMENTS",
+    "chk_24h_status_check": "CHECK_STATUS",
+    "chk_24h_preserve_extra": "PRESERVE_EXTRA_EVIDENCE",
+}
 
 
 
@@ -91,16 +226,23 @@ DEFAULT_OFFICIAL_LINKS = [
 ]
 
 
-def create_default_checklist(case_id: str) -> List[EmergencyChecklistItem]:
-    """Generates the official 3-stage emergency checklist with exactly prescribed stages."""
+def create_default_checklist(case_id: str, start_time: Optional[datetime] = None) -> List[EmergencyChecklistItem]:
+    """Generates the official 3-stage guided emergency checklist in strict execution order."""
+    base_start = start_time or datetime.now()
+    sla_mins = settings.STEP_REMINDER_MINUTES
     return [
         # STAGE 1: WITHIN 10 MINUTES
         EmergencyChecklistItem(
             id="chk_10m_1930",
+            step_order=1,
+            core_action_key="CALL_1930",
             stage=ActionStage.WITHIN_10_MINUTES,
             title="Contact the national cybercrime helpline at 1930.",
             description="Immediately call 1930 to initiate the Citizen Financial Cyber Fraud Reporting System (CFCFRS) alert across banking channels.",
             is_completed=False,
+            started_at=base_start,
+            due_at=base_start + timedelta(minutes=sla_mins),
+            is_locked=False,
             is_auto_completable=False,
             action_url="tel:1930",
             action_label="Call 1930 Helpline",
@@ -108,32 +250,41 @@ def create_default_checklist(case_id: str) -> List[EmergencyChecklistItem]:
         ),
         EmergencyChecklistItem(
             id="chk_10m_bank",
+            step_order=2,
+            core_action_key="INFORM_BANK",
             stage=ActionStage.WITHIN_10_MINUTES,
-            title="Inform the bank through official channels.",
-            description="Call your bank's toll-free fraud helpline or send emergency debit freeze SMS to request an immediate stop-payment or lien flag.",
+            title="Inform the bank through its official channels.",
+            description="Call your bank's toll-free fraud helpline or draft & send the GoldenHour Bank Fraud Alert Email to request an immediate stop-payment or lien flag.",
             is_completed=False,
+            is_locked=True,
             is_auto_completable=False,
-            action_url="/dashboard/emergency",
-            action_label="View Bank Numbers",
+            action_url="#bank-email-draft",
+            action_label="Draft Bank Alert Email",
             category="BANK_ALERT"
         ),
         EmergencyChecklistItem(
             id="chk_10m_evidence",
+            step_order=3,
+            core_action_key="PRESERVE_EVIDENCE",
             stage=ActionStage.WITHIN_10_MINUTES,
             title="Preserve transaction receipts and communication evidence.",
-            description="Take high-resolution screenshots of the debit notification, UPI app screen showing 12-digit UTR, SMS alerts, and chat logs.",
+            description="Upload high-resolution screenshots of the debit notification, UPI app screen showing 12-digit UTR, SMS alerts, and chat logs to your vault.",
             is_completed=False,
+            is_locked=True,
             is_auto_completable=True,
             action_url="/dashboard/report",
-            action_label="Evidence Vault",
+            action_label="Open Evidence Vault",
             category="EVIDENCE_PRESERVATION"
         ),
         EmergencyChecklistItem(
             id="chk_10m_instructions",
+            step_order=4,
+            core_action_key="FOLLOW_INSTRUCTIONS",
             stage=ActionStage.WITHIN_10_MINUTES,
             title="Follow official instructions.",
             description="Follow guidance from the 1930 operator or your bank branch nodal manager; never share UPI PIN, OTP, or passwords with anyone.",
             is_completed=False,
+            is_locked=True,
             is_auto_completable=False,
             action_url="/dashboard/assistant",
             action_label="AI Emergency Guide",
@@ -143,10 +294,13 @@ def create_default_checklist(case_id: str) -> List[EmergencyChecklistItem]:
         # STAGE 2: WITHIN 1 HOUR
         EmergencyChecklistItem(
             id="chk_1h_process",
+            step_order=5,
+            core_action_key="PREPARE_REPORT_DATA",
             stage=ActionStage.WITHIN_1_HOUR,
             title="Complete the financial cybercrime reporting process.",
-            description="Furnish required transaction details (12-digit UTR, debit timestamp, sender account, scammer VPA) to complete initial triage.",
+            description="Verify extracted transaction details (12-digit UTR, debit timestamp, sender account, scammer VPA) for formal submission.",
             is_completed=False,
+            is_locked=True,
             is_auto_completable=False,
             action_url=f"/dashboard/cases/{case_id}/verification",
             action_label="Verify UTR Parameters",
@@ -154,10 +308,13 @@ def create_default_checklist(case_id: str) -> List[EmergencyChecklistItem]:
         ),
         EmergencyChecklistItem(
             id="chk_1h_portal",
+            step_order=6,
+            core_action_key="FILE_PORTAL",
             stage=ActionStage.WITHIN_1_HOUR,
             title="Submit a complaint through the official cybercrime portal.",
-            description="Access cybercrime.gov.in to formally log the cyber incident using your GoldenHour generated Cybercrime Dossier.",
+            description="Open cybercrime.gov.in to formally log the cyber incident using your GoldenHour generated Cybercrime Dossier.",
             is_completed=False,
+            is_locked=True,
             is_auto_completable=True,
             action_url="https://cybercrime.gov.in/",
             action_label="Open cybercrime.gov.in",
@@ -165,21 +322,27 @@ def create_default_checklist(case_id: str) -> List[EmergencyChecklistItem]:
         ),
         EmergencyChecklistItem(
             id="chk_1h_share_bank",
+            step_order=7,
+            core_action_key="SEND_BANK_EMAIL",
             stage=ActionStage.WITHIN_1_HOUR,
             title="Share evidence with the bank.",
-            description="Email the generated formal Bank Dispute Letter & Freeze Requisition along with receipt screenshots to your bank fraud desk.",
+            description="Send the drafted Bank Fraud Alert Email with transaction details & PDF attachments to your bank nodal fraud desk.",
             is_completed=False,
+            is_locked=True,
             is_auto_completable=True,
-            action_url=f"/dashboard/cases/{case_id}/complaints",
-            action_label="Download Bank Letter",
+            action_url="#bank-email-draft",
+            action_label="Send Bank Email Draft",
             category="BANK_COMMUNICATION"
         ),
         EmergencyChecklistItem(
             id="chk_1h_save_ref",
+            step_order=8,
+            core_action_key="SAVE_REFERENCES",
             stage=ActionStage.WITHIN_1_HOUR,
-            title="Save complaint acknowledgement details.",
+            title="Save acknowledgement and reference numbers.",
             description="Record your 1930 NCRP Acknowledgement Token and Bank Dispute Service Request (SR) number in the Case Tracker.",
             is_completed=False,
+            is_locked=True,
             is_auto_completable=True,
             action_url="#ref-numbers-card",
             action_label="Add Reference Numbers",
@@ -189,10 +352,13 @@ def create_default_checklist(case_id: str) -> List[EmergencyChecklistItem]:
         # STAGE 3: WITHIN 24 HOURS
         EmergencyChecklistItem(
             id="chk_24h_bank_followup",
+            step_order=9,
+            core_action_key="BANK_FOLLOWUP",
             stage=ActionStage.WITHIN_24_HOURS,
             title="Follow up with the bank.",
             description="Contact your home branch or nodal officer with your dispute SR number to verify if an inter-bank lien requisition was served.",
             is_completed=False,
+            is_locked=True,
             is_auto_completable=False,
             action_url="/dashboard/emergency",
             action_label="Bank Contacts Directory",
@@ -200,10 +366,13 @@ def create_default_checklist(case_id: str) -> List[EmergencyChecklistItem]:
         ),
         EmergencyChecklistItem(
             id="chk_24h_ack_details",
+            step_order=10,
+            core_action_key="ARCHIVE_ACKNOWLEDGEMENTS",
             stage=ActionStage.WITHIN_24_HOURS,
-            title="Keep acknowledgement details safely.",
+            title="Keep complaint acknowledgement details safely.",
             description="Preserve digital and printed copies of all acknowledgement receipts, reference tokens, and email delivery timestamps.",
             is_completed=False,
+            is_locked=True,
             is_auto_completable=True,
             action_url=f"/dashboard/cases/{case_id}/complaints",
             action_label="Export All Documents",
@@ -211,10 +380,13 @@ def create_default_checklist(case_id: str) -> List[EmergencyChecklistItem]:
         ),
         EmergencyChecklistItem(
             id="chk_24h_status_check",
+            step_order=11,
+            core_action_key="CHECK_STATUS",
             stage=ActionStage.WITHIN_24_HOURS,
-            title="Check complaint status.",
+            title="Check complaint status through official channels.",
             description="Visit cybercrime.gov.in -> 'Check Status' using your NCRP token. Never entertain third-party callers claiming fund recovery.",
             is_completed=False,
+            is_locked=True,
             is_auto_completable=False,
             action_url="https://cybercrime.gov.in/",
             action_label="Check Portal Status",
@@ -222,10 +394,13 @@ def create_default_checklist(case_id: str) -> List[EmergencyChecklistItem]:
         ),
         EmergencyChecklistItem(
             id="chk_24h_preserve_extra",
+            step_order=12,
+            core_action_key="PRESERVE_EXTRA_EVIDENCE",
             stage=ActionStage.WITHIN_24_HOURS,
-            title="Preserve additional evidence.",
+            title="Preserve all additional evidence.",
             description="Archive your updated bank account statement showing the debit entry, call recording files, and SMS audit trails.",
             is_completed=False,
+            is_locked=True,
             is_auto_completable=True,
             action_url="/dashboard/report",
             action_label="Upload Additional Vault Files",
@@ -258,12 +433,36 @@ class CaseTrackingService:
                 with open(TRACKING_STORE_FILE, "r", encoding="utf-8") as f:
                     data = json.load(f)
                 for cid, detail_data in data.items():
-                    for dt_field in ["created_at", "updated_at", "submission_confirmed_at", "complaint_status_updated_at"]:
+                    for dt_field in [
+                        "created_at",
+                        "updated_at",
+                        "submission_confirmed_at",
+                        "complaint_status_updated_at",
+                        "bank_email_sent_at",
+                    ]:
                         if isinstance(detail_data.get(dt_field), str):
                             detail_data[dt_field] = datetime.fromisoformat(detail_data[dt_field])
-                    for item in detail_data.get("checklist_items", []):
-                        if isinstance(item.get("completed_at"), str):
-                            item["completed_at"] = datetime.fromisoformat(item["completed_at"])
+                    for idx, item in enumerate(detail_data.get("checklist_items", [])):
+                        for idt in ("completed_at", "started_at", "due_at", "reminder_sent_at"):
+                            if isinstance(item.get(idt), str):
+                                item[idt] = datetime.fromisoformat(item[idt])
+                        if not item.get("step_order"):
+                            item["step_order"] = idx + 1
+                        if not item.get("core_action_key"):
+                            item["core_action_key"] = CORE_ACTION_KEY_BY_ID.get(item.get("id", ""))
+                        # Normalize legacy titles to match prescribed checklist wording
+                        if item.get("id") == "chk_10m_bank" and item.get("title") == "Inform the bank through official channels.":
+                            item["title"] = "Inform the bank through its official channels."
+                            item["action_url"] = "#bank-email-draft"
+                            item["action_label"] = "Draft Bank Alert Email"
+                        elif item.get("id") == "chk_1h_save_ref" and item.get("title") == "Save complaint acknowledgement details.":
+                            item["title"] = "Save acknowledgement and reference numbers."
+                        elif item.get("id") == "chk_24h_status_check" and item.get("title") == "Check complaint status.":
+                            item["title"] = "Check complaint status through official channels."
+                        elif item.get("id") == "chk_24h_ack_details" and item.get("title") == "Keep acknowledgement details safely.":
+                            item["title"] = "Keep complaint acknowledgement details safely."
+                        elif item.get("id") == "chk_24h_preserve_extra" and item.get("title") == "Preserve additional evidence.":
+                            item["title"] = "Preserve all additional evidence."
                     for event in detail_data.get("timeline", []):
                         if isinstance(event.get("timestamp"), str):
                             event["timestamp"] = datetime.fromisoformat(event["timestamp"])
@@ -275,7 +474,9 @@ class CaseTrackingService:
                     for hist in detail_data.get("status_history", []):
                         if isinstance(hist.get("updated_at"), str):
                             hist["updated_at"] = datetime.fromisoformat(hist["updated_at"])
-                    self._tracking_store[cid] = CaseTrackingDetail(**detail_data)
+                    detail = CaseTrackingDetail(**detail_data)
+                    self._sync_step_states(detail, evaluate_reminders=False)
+                    self._tracking_store[cid] = detail
         except Exception as e:
             print(f"[CaseTrackingService] Could not load tracking store: {e}")
 
@@ -285,13 +486,22 @@ class CaseTrackingService:
         now = datetime.now()
 
         # Seed Tracking for Demo Case 101 (Active Golden Hour incident)
-        chk_101 = create_default_checklist("case_101")
+        chk_101 = create_default_checklist("case_101", start_time=now - timedelta(minutes=45))
         chk_101[0].is_completed = True
+        chk_101[0].started_at = now - timedelta(minutes=45)
         chk_101[0].completed_at = now - timedelta(minutes=35)
+        chk_101[0].elapsed_seconds = 600
         chk_101[1].is_completed = True
+        chk_101[1].started_at = now - timedelta(minutes=35)
         chk_101[1].completed_at = now - timedelta(minutes=25)
+        chk_101[1].elapsed_seconds = 600
         chk_101[2].is_completed = True
-        chk_101[2].completed_at = now - timedelta(minutes=40)
+        chk_101[2].started_at = now - timedelta(minutes=25)
+        chk_101[2].completed_at = now - timedelta(minutes=20)
+        chk_101[2].elapsed_seconds = 300
+        chk_101[3].started_at = now - timedelta(minutes=20)
+        chk_101[3].due_at = (now - timedelta(minutes=20)) + timedelta(minutes=settings.STEP_REMINDER_MINUTES)
+        chk_101[3].is_locked = False
 
         timeline_101 = [
             TimelineEvent(
@@ -552,14 +762,14 @@ class CaseTrackingService:
         created_at = case.created_at if case else datetime.now()
         golden_hour = case.golden_hour_active if case else False
 
-        chk = create_default_checklist(case_id)
+        chk = create_default_checklist(case_id, start_time=created_at)
         now = datetime.now()
 
         timeline = [
             TimelineEvent(
                 id=str(uuid.uuid4()),
                 title="Case Initialized in GoldenHour",
-                description=f"Incident registered. Tracking started for case {case_number}.",
+                description=f"Incident registered. Guided 30-minute SLA started for Step 1 of case {case_number}.",
                 event_type="CASE_INITIALIZED",
                 timestamp=created_at,
                 badge_variant="crimson"
@@ -567,14 +777,12 @@ class CaseTrackingService:
         ]
 
         if case and case.evidence_items:
-            chk[2].is_completed = True
-            chk[2].completed_at = now
             timeline.append(TimelineEvent(
                 id=str(uuid.uuid4()),
                 title="Evidence Preserved in Private Vault",
-                description=f"{len(case.evidence_items)} file(s) attached to case.",
+                description=f"{len(case.evidence_items)} file(s) attached to case and ready for Step 3 verification.",
                 event_type="EVIDENCE_UPLOADED",
-                timestamp=now - timedelta(minutes=15),
+                timestamp=now - timedelta(minutes=1),
                 badge_variant="gold"
             ))
 
@@ -607,9 +815,123 @@ class CaseTrackingService:
         self._save_to_disk()
         return new_tracking
 
-    def get_case_tracking(self, case_id: str, victim_id: str) -> CaseTrackingDetail:
+    def _resolve_victim_profile(self, tracking: CaseTrackingDetail, current_user: Optional[UserProfile] = None) -> Dict[str, str]:
+        """Resolves victim details dynamically without leaking hardcoded mock names."""
+        case = dashboard_service._cases.get(tracking.case_id)
+        profile = current_user
+        if not profile and case and case.contact_email:
+            profile = auth_service.get_user_by_email(case.contact_email)
+        if not profile:
+            profile = auth_service.get_user_by_id(tracking.victim_id)
+        if not profile:
+            profile = auth_service.get_primary_user()
+
+        name = (profile.full_name if profile and profile.full_name else None) or "Citizen Complainant"
+        phone = (
+            (case.contact_phone if case and case.contact_phone else None)
+            or (profile.phone_number if profile and profile.phone_number else None)
+            or "+91-XXXXXXXXXX"
+        )
+        email = (
+            (case.contact_email if case and case.contact_email else None)
+            or (profile.email if profile and profile.email else None)
+            or "citizen@goldenhour.in"
+        )
+        bank = (
+            (profile.bank_name if profile and profile.bank_name else None)
+            or (tracking.follow_up_info.primary_bank_name if tracking.follow_up_info else None)
+            or "State Bank of India (SBI)"
+        )
+        return {"name": name, "phone": phone, "email": email, "bank": bank}
+
+    def _sync_step_states(
+        self,
+        tracking: CaseTrackingDetail,
+        current_user: Optional[UserProfile] = None,
+        evaluate_reminders: bool = True,
+    ) -> None:
+        """
+        Keeps step ordering, lock flags, 30-min SLA deadlines, and overdue reminders
+        consistent with actual timestamps.
+        """
+        now = datetime.now()
+        sla_mins = settings.STEP_REMINDER_MINUTES
+        ordered = sorted(tracking.checklist_items, key=lambda x: x.step_order)
+
+        active_item: Optional[EmergencyChecklistItem] = None
+        last_completed_at: datetime = tracking.created_at
+
+        for idx, item in enumerate(ordered):
+            if not item.step_order:
+                item.step_order = idx + 1
+            if not item.core_action_key:
+                item.core_action_key = CORE_ACTION_KEY_BY_ID.get(item.id)
+
+            if item.is_completed:
+                item.is_locked = False
+                item.is_overdue = False
+                if item.completed_at and item.started_at and item.elapsed_seconds is None:
+                    item.elapsed_seconds = max(0, int((item.completed_at - item.started_at).total_seconds()))
+                if item.completed_at:
+                    last_completed_at = item.completed_at
+            else:
+                if active_item is None:
+                    active_item = item
+                    item.is_locked = False
+                    if item.started_at is None:
+                        item.started_at = last_completed_at or tracking.created_at
+                    if item.due_at is None:
+                        item.due_at = item.started_at + timedelta(minutes=sla_mins)
+                    item.is_overdue = now >= item.due_at
+                else:
+                    item.is_locked = True
+                    item.is_overdue = False
+
+        if evaluate_reminders:
+            victim = self._resolve_victim_profile(tracking, current_user)
+            dispatched = reminder_service.evaluate_case_reminders(
+                tracking=tracking,
+                recipient_email=victim["email"],
+                recipient_phone=victim["phone"],
+                sla_minutes=sla_mins,
+            )
+            if dispatched:
+                self._save_to_disk()
+
+        if active_item is not None and active_item.due_at is not None:
+            diff_seconds = int((active_item.due_at - now).total_seconds())
+            is_overdue = diff_seconds <= 0
+            minutes_overdue = max(0, (-diff_seconds) // 60) if is_overdue else 0
+            tracking.active_step_sla = ActiveStepSlaStatus(
+                active_step_id=active_item.id,
+                active_step_order=active_item.step_order,
+                active_step_title=active_item.title,
+                core_action_key=active_item.core_action_key,
+                started_at=active_item.started_at,
+                due_at=active_item.due_at,
+                seconds_remaining=max(0, diff_seconds),
+                minutes_overdue=minutes_overdue,
+                is_overdue=is_overdue,
+                sla_minutes=sla_mins,
+                all_completed=False,
+            )
+        else:
+            tracking.active_step_sla = ActiveStepSlaStatus(
+                sla_minutes=sla_mins,
+                all_completed=True,
+            )
+
+        tracking.reminders = reminder_service.get_case_reminders(tracking.case_id)
+
+    def get_case_tracking(
+        self,
+        case_id: str,
+        victim_id: str,
+        current_user: Optional[UserProfile] = None,
+    ) -> CaseTrackingDetail:
         tracking = self._get_or_create_tracking(case_id, victim_id)
-        # Refresh documents and computed next actions
+        # Refresh documents, ordered step lock/SLA state, reminders, and next actions
+        self._sync_step_states(tracking, current_user=current_user, evaluate_reminders=True)
         tracking.ready_documents = self._build_ready_docs(case_id, tracking.case_number)
         tracking.important_next_actions = self._compute_next_actions(tracking)
         return tracking
@@ -951,45 +1273,458 @@ class CaseTrackingService:
         case_id: str,
         victim_id: str,
         item_id: str,
-        is_completed: bool
+        is_completed: bool,
+        current_user: Optional[UserProfile] = None,
     ) -> CaseTrackingDetail:
-        tracking = self.get_case_tracking(case_id, victim_id)
+        tracking = self.get_case_tracking(case_id, victim_id, current_user=current_user)
         now = datetime.now()
+        ordered = sorted(tracking.checklist_items, key=lambda x: x.step_order)
 
-        target_item = None
-        for item in tracking.checklist_items:
-            if item.id == item_id:
-                target_item = item
-                item.is_completed = is_completed
-                item.completed_at = now if is_completed else None
-                item.completion_source = "MANUAL"
-                break
-
+        target_item = next((it for it in ordered if it.id == item_id), None)
         if not target_item:
             raise ValueError(f"Checklist item '{item_id}' not found.")
 
+        if is_completed:
+            # Enforce strict guided order: all earlier steps must be completed first
+            blocking = next(
+                (it for it in ordered if it.step_order < target_item.step_order and not it.is_completed),
+                None,
+            )
+            if blocking is not None:
+                raise ChecklistOrderError(
+                    f"Please complete Step {blocking.step_order} ('{blocking.title}') before completing Step {target_item.step_order}."
+                )
+
+            if target_item.started_at is None:
+                target_item.started_at = tracking.created_at
+            target_item.is_completed = True
+            target_item.completed_at = now
+            target_item.elapsed_seconds = max(
+                0, int((now - target_item.started_at).total_seconds())
+            )
+            target_item.completion_source = "MANUAL"
+            target_item.is_overdue = False
+            target_item.is_locked = False
+
+            # Unlock the next sequential step and start its 30-minute SLA timer
+            next_item = next(
+                (it for it in ordered if it.step_order == target_item.step_order + 1),
+                None,
+            )
+            if next_item is not None and not next_item.is_completed:
+                next_item.started_at = now
+                next_item.due_at = now + timedelta(minutes=settings.STEP_REMINDER_MINUTES)
+                next_item.is_locked = False
+                next_item.is_overdue = False
+
+            # Progress tracking status meaningfully on core steps
+            if target_item.id == "chk_10m_1930" and tracking.current_status == TrackingStatus.CASE_INITIALIZED:
+                tracking.current_status = TrackingStatus.REPORTED_TO_1930
+            elif target_item.id == "chk_1h_portal" and tracking.current_status in [
+                TrackingStatus.CASE_INITIALIZED,
+                TrackingStatus.REPORTED_TO_1930,
+            ]:
+                tracking.current_status = TrackingStatus.PORTAL_COMPLAINT_FILED
+        else:
+            # Prevent unchecking an earlier step while a later step is completed
+            later_done = next(
+                (it for it in ordered if it.step_order > target_item.step_order and it.is_completed),
+                None,
+            )
+            if later_done is not None:
+                raise ChecklistOrderError(
+                    f"Step {later_done.step_order} ('{later_done.title}') is already completed. Uncheck later steps first to preserve guided order."
+                )
+
+            target_item.is_completed = False
+            target_item.completed_at = None
+            target_item.elapsed_seconds = None
+            target_item.completion_source = "MANUAL"
+
+            # Re-lock subsequent steps
+            for it in ordered:
+                if it.step_order > target_item.step_order:
+                    it.is_locked = True
+                    it.started_at = None
+                    it.due_at = None
+                    it.is_overdue = False
+
         tracking.updated_at = now
-        action_verb = "Completed (Manual Confirmation)" if is_completed else "Marked Incomplete"
+        action_verb = (
+            f"Completed Step {target_item.step_order}"
+            if is_completed
+            else f"Marked Step {target_item.step_order} Incomplete"
+        )
         stage_label = target_item.stage.value.replace("_", " ").title()
+        elapsed_note = (
+            f" Recorded at {now.strftime('%H:%M:%S')} ({target_item.elapsed_seconds}s elapsed)."
+            if is_completed and target_item.elapsed_seconds is not None
+            else ""
+        )
 
         tracking.timeline.insert(
             0,
             TimelineEvent(
                 id=str(uuid.uuid4()),
                 title=f"Checklist Action: {action_verb}",
-                description=f"[{stage_label}] {target_item.title}",
+                description=f"[{stage_label}] {target_item.title}{elapsed_note}",
                 event_type="CHECKLIST_COMPLETED" if is_completed else "CHECKLIST_RESET",
                 timestamp=now,
                 badge_variant="emerald" if is_completed else "default"
             )
         )
 
+        self._sync_step_states(tracking, current_user=current_user, evaluate_reminders=False)
         tracking.important_next_actions = self._compute_next_actions(tracking)
         self._save_to_disk()
         return tracking
 
-    def get_emergency_dashboard(self, case_id: str, victim_id: str) -> EmergencyDashboardData:
-        tracking = self.get_case_tracking(case_id, victim_id)
+    def generate_bank_email_draft(
+        self,
+        case_id: str,
+        victim_id: str,
+        current_user: Optional[UserProfile] = None,
+    ) -> BankEmailDraft:
+        """
+        Drafts a formal Bank Fraud Alert & Lien Request email pre-populated with
+        every extracted/verified transaction parameter and victim contact detail.
+        """
+        tracking = self.get_case_tracking(case_id, victim_id, current_user=current_user)
+        case = dashboard_service.get_case_detail(case_id, victim_id)
+        from app.services.verification_service import verification_service
+        rep = verification_service.get_or_create_report(case_id)
+        victim = self._resolve_victim_profile(tracking, current_user)
+
+        verified_map: Dict[str, Any] = {}
+        if rep and rep.verified_fields:
+            for f in rep.verified_fields:
+                if f.value is not None:
+                    verified_map[f.field_key] = f.value
+
+        utr = verified_map.get("transaction_id_utr") or tracking.transaction_id_utr
+        amount = verified_map.get("amount") or tracking.amount_lost
+        tx_date = verified_map.get("transaction_date") or (
+            case.incident_date[:10] if case and case.incident_date else tracking.created_at.strftime("%Y-%m-%d")
+        )
+        tx_time = verified_map.get("transaction_time") or tracking.created_at.strftime("%H:%M:%S")
+        sender_upi = verified_map.get("sender_upi_id")
+        sender_bank = verified_map.get("sender_bank") or victim["bank"]
+        beneficiary_upi = verified_map.get("beneficiary_upi_id") or tracking.beneficiary_upi_id
+        beneficiary_name = verified_map.get("beneficiary_name")
+        beneficiary_bank = verified_map.get("beneficiary_bank") or tracking.beneficiary_bank
+        beneficiary_account = verified_map.get("beneficiary_account")
+        app_used = verified_map.get("app_used") or "UPI App"
+        fraudster_phone = (case.fraudster_phone if case else None) or verified_map.get("sender_phone_number")
+
+        victim_bank_info = resolve_bank_contact(sender_bank)
+        ben_bank_info = resolve_bank_contact(beneficiary_bank) if beneficiary_bank else None
+
+        to_email = tracking.bank_email_to or victim_bank_info["email"]
+        cc_emails: List[str] = []
+        if ben_bank_info and ben_bank_info["email"] != to_email:
+            cc_emails.append(ben_bank_info["email"])
+
+        amount_str = f"INR {float(amount):,.2f}" if amount else "[AMOUNT PENDING]"
+        utr_str = str(utr) if utr else "[12-DIGIT UTR PENDING]"
+        vpa_str = str(beneficiary_upi) if beneficiary_upi else "[BENEFICIARY VPA PENDING]"
+        ben_bank_str = str(beneficiary_bank) if beneficiary_bank else "[BENEFICIARY BANK PENDING]"
+
+        evidence_names = [ev.file_name for ev in case.evidence_items] if case and case.evidence_items else []
+        ncrp_line = tracking.ncrp_acknowledgement_token or "Initiated via 1930 Helpline (Token Pending)"
+        incident_summary = (
+            case.fraud_description
+            if case and case.fraud_description
+            else tracking.title
+        )
+
+        subject = (
+            f"URGENT GOLDEN HOUR FRAUD ALERT & LIEN REQUEST | "
+            f"UTR: {utr_str} | {amount_str} | Case {tracking.case_number}"
+        )
+
+        body = (
+            f"To,\n"
+            f"The Nodal Officer / Cyber Fraud Risk Management Desk,\n"
+            f"{victim_bank_info['name']}\n\n"
+            f"Subject: {subject}\n\n"
+            f"Respected Sir/Madam,\n\n"
+            f"I am reporting an unauthorized fraudulent UPI debit from my account within the critical Golden Hour window "
+            f"and request immediate dispute registration, zero-liability protection under RBI Circular "
+            f"DBR.No.Leg.BC.78/09.07.005/2017-18, and urgent inter-bank lien/freeze on the beneficiary funds.\n\n"
+            f"=== 1. FRAUD TRANSACTION DETAILS ===\n"
+            f"- Case Reference Number : {tracking.case_number}\n"
+            f"- 12-Digit UPI UTR/RRN  : {utr_str}\n"
+            f"- Disputed Amount       : {amount_str}\n"
+            f"- Transaction Date/Time : {tx_date} {tx_time}\n"
+            f"- Payment App / Mode    : {app_used}\n"
+            f"- Sender Bank / VPA     : {sender_bank}" + (f" ({sender_upi})" if sender_upi else "") + "\n"
+            f"- Fraudster UPI ID (VPA): {vpa_str}\n"
+            f"- Beneficiary Name      : {beneficiary_name or 'Not disclosed'}\n"
+            f"- Beneficiary Bank      : {ben_bank_str}\n"
+            f"- Beneficiary Account   : {beneficiary_account or 'Trace via UTR/NPCI switch'}\n"
+            f"- Fraudster Phone/Header: {fraudster_phone or 'Not available'}\n"
+            f"- 1930 / NCRP Token     : {ncrp_line}\n\n"
+            f"=== 2. COMPLAINANT DETAILS ===\n"
+            f"- Full Name             : {victim['name']}\n"
+            f"- Registered Phone      : {victim['phone']}\n"
+            f"- Registered Email      : {victim['email']}\n\n"
+            f"=== 3. INCIDENT SUMMARY ===\n"
+            f"{incident_summary}\n\n"
+            f"=== 4. EVIDENCE PRESERVED ===\n"
+            + ("\n".join(f"- {fn}" for fn in evidence_names) if evidence_names else "- Transaction receipt & alert screenshots attached")
+            + "\n\n"
+            f"=== 5. IMMEDIATE ACTION REQUESTED ===\n"
+            f"1. Log an immediate unauthorized UPI fraud dispute Service Request (SR) and share the SR number.\n"
+            f"2. Escalate UTR {utr_str} to {ben_bank_str} / NPCI CFCFRS for immediate temporary lien/hold on the defrauded amount.\n"
+            f"3. Confirm zero/limited customer liability eligibility as per RBI guidelines.\n\n"
+            f"Sincerely,\n"
+            f"{victim['name']}\n"
+            f"Phone: {victim['phone']}\n"
+            f"Email: {victim['email']}\n"
+        )
+
+        tx_details = {
+            "case_number": tracking.case_number,
+            "utr": utr,
+            "amount": amount,
+            "transaction_date": tx_date,
+            "transaction_time": tx_time,
+            "app_used": app_used,
+            "sender_bank": sender_bank,
+            "sender_upi_id": sender_upi,
+            "beneficiary_upi_id": beneficiary_upi,
+            "beneficiary_name": beneficiary_name,
+            "beneficiary_bank": beneficiary_bank,
+            "beneficiary_account": beneficiary_account,
+            "fraudster_phone": fraudster_phone,
+            "ncrp_token": tracking.ncrp_acknowledgement_token,
+            "victim_name": victim["name"],
+            "victim_phone": victim["phone"],
+            "victim_email": victim["email"],
+            "evidence_files": evidence_names,
+        }
+
+        included = [
+            k for k, v in {
+                "12-Digit UTR": utr,
+                "Disputed Amount": amount,
+                "Transaction Date/Time": tx_date,
+                "Sender Bank": sender_bank,
+                "Beneficiary UPI ID": beneficiary_upi,
+                "Beneficiary Bank": beneficiary_bank,
+                "Victim Contact": victim["phone"],
+            }.items() if v
+        ]
+        missing = [
+            k for k, v in {
+                "12-Digit UTR": utr,
+                "Disputed Amount": amount,
+                "Beneficiary UPI ID": beneficiary_upi,
+                "Beneficiary Bank": beneficiary_bank,
+            }.items() if not v
+        ]
+
+        cc_param = f"&cc={quote(','.join(cc_emails))}" if cc_emails else ""
+        mailto_url = (
+            f"mailto:{quote(to_email)}"
+            f"?subject={quote(subject)}"
+            f"{cc_param}"
+            f"&body={quote(body)}"
+        )
+
+        return BankEmailDraft(
+            case_id=tracking.case_id,
+            case_number=tracking.case_number,
+            to_email=to_email,
+            cc_emails=cc_emails,
+            subject=subject,
+            body=body,
+            mailto_url=mailto_url,
+            victim_bank=victim_bank_info["name"],
+            beneficiary_bank=ben_bank_str,
+            transaction_details=tx_details,
+            included_fields=included,
+            missing_fields=missing,
+            email_sent_confirmed=tracking.bank_email_sent,
+            email_sent_at=tracking.bank_email_sent_at,
+            smtp_configured=reminder_service.is_smtp_configured(),
+            delivery_method="SMTP_EMAIL" if reminder_service.is_smtp_configured() else "MAILTO_CLIENT_DRAFT",
+        )
+
+    def send_or_confirm_bank_email(
+        self,
+        case_id: str,
+        victim_id: str,
+        payload: SendBankEmailRequest,
+        current_user: Optional[UserProfile] = None,
+    ) -> Dict[str, Any]:
+        """
+        Dispatches the Bank Fraud Alert Email (via real SMTP if configured & requested,
+        or confirms client mailto/manual dispatch), records timestamp, updates timeline,
+        and auto-completes the bank alert step if unlocked.
+        """
+        draft = self.generate_bank_email_draft(case_id, victim_id, current_user=current_user)
+        tracking = self.get_case_tracking(case_id, victim_id, current_user=current_user)
+        now = datetime.now()
+
+        final_to = (payload.to_email or draft.to_email).strip()
+        final_subject = (payload.subject or draft.subject).strip()
+        final_body = payload.body or draft.body
+
+        delivery_info = "Confirmed sent via citizen email client (mailto)"
+        delivery_method = "CLIENT_MAILTO_CONFIRMED"
+
+        if payload.send_via_smtp and reminder_service.is_smtp_configured():
+            ok, msg = reminder_service.send_smtp_email(
+                to_email=final_to,
+                subject=final_subject,
+                body=final_body,
+                cc_emails=draft.cc_emails,
+            )
+            if not ok:
+                raise ValueError(msg)
+            delivery_info = msg
+            delivery_method = "SMTP_EMAIL"
+
+        tracking.bank_email_sent = True
+        tracking.bank_email_sent_at = now
+        tracking.bank_email_to = final_to
+        tracking.updated_at = now
+
+        if tracking.current_status in [TrackingStatus.CASE_INITIALIZED, TrackingStatus.REPORTED_TO_1930]:
+            tracking.current_status = TrackingStatus.BANK_DISPUTE_SUBMITTED
+
+        tracking.timeline.insert(
+            0,
+            TimelineEvent(
+                id=str(uuid.uuid4()),
+                title=f"Bank Alert Email Sent to {final_to}",
+                description=f"[{delivery_method}] Subject: '{final_subject[:100]}'. {delivery_info}.",
+                event_type="BANK_EMAIL_SENT",
+                timestamp=now,
+                badge_variant="emerald",
+            ),
+        )
+
+        # Auto-complete the active bank-inform / share-bank checklist step if it's unlocked
+        if payload.auto_complete_bank_step:
+            ordered = sorted(tracking.checklist_items, key=lambda x: x.step_order)
+            active_step = next((it for it in ordered if not it.is_completed), None)
+            if active_step and active_step.id in ("chk_10m_bank", "chk_1h_share_bank"):
+                if active_step.started_at is None:
+                    active_step.started_at = tracking.created_at
+                active_step.is_completed = True
+                active_step.completed_at = now
+                active_step.elapsed_seconds = max(0, int((now - active_step.started_at).total_seconds()))
+                active_step.completion_source = "AUTOMATIC"
+                active_step.is_overdue = False
+
+                next_step = next((it for it in ordered if it.step_order == active_step.step_order + 1), None)
+                if next_step and not next_step.is_completed:
+                    next_step.started_at = now
+                    next_step.due_at = now + timedelta(minutes=settings.STEP_REMINDER_MINUTES)
+                    next_step.is_locked = False
+
+        self._sync_step_states(tracking, current_user=current_user, evaluate_reminders=False)
+        tracking.important_next_actions = self._compute_next_actions(tracking)
+        self._save_to_disk()
+
+        updated_draft = self.generate_bank_email_draft(case_id, victim_id, current_user=current_user)
+        updated_draft.to_email = final_to
+        updated_draft.subject = final_subject
+        updated_draft.body = final_body
+        updated_draft.delivery_method = delivery_method
+
+        return {
+            "draft": updated_draft,
+            "tracking": tracking,
+            "delivery_message": delivery_info,
+        }
+
+    def check_and_dispatch_reminders(
+        self,
+        case_id: str,
+        victim_id: str,
+        current_user: Optional[UserProfile] = None,
+    ) -> ReminderSummaryResponse:
+        """Runs a live 30-minute SLA check for a case and returns reminder status."""
+        tracking = self._get_or_create_tracking(case_id, victim_id)
+        self._sync_step_states(tracking, current_user=current_user, evaluate_reminders=False)
+
+        victim = self._resolve_victim_profile(tracking, current_user)
+        dispatched = reminder_service.evaluate_case_reminders(
+            tracking=tracking,
+            recipient_email=victim["email"],
+            recipient_phone=victim["phone"],
+            sla_minutes=settings.STEP_REMINDER_MINUTES,
+        )
+        if dispatched:
+            self._sync_step_states(tracking, current_user=current_user, evaluate_reminders=False)
+            self._save_to_disk()
+
+        all_rems = reminder_service.get_case_reminders(case_id)
+        unack = sum(1 for r in all_rems if not r.acknowledged)
+        return ReminderSummaryResponse(
+            case_id=case_id,
+            active_step_sla=tracking.active_step_sla or ActiveStepSlaStatus(),
+            reminders=all_rems,
+            newly_dispatched_count=len(dispatched),
+            unacknowledged_count=unack,
+        )
+
+    def demo_advance_step_clock(
+        self,
+        case_id: str,
+        victim_id: str,
+        minutes: int = 31,
+        current_user: Optional[UserProfile] = None,
+    ) -> ReminderSummaryResponse:
+        """
+        Shifts the active incomplete step's start timestamp backward by `minutes`
+        (default 31) so the real 30-minute SLA evaluator immediately detects the
+        step as overdue and dispatches a genuine reminder.
+        """
+        tracking = self.get_case_tracking(case_id, victim_id, current_user=current_user)
+        ordered = sorted(tracking.checklist_items, key=lambda x: x.step_order)
+        active = next((it for it in ordered if not it.is_completed), None)
+        if active is None:
+            raise ValueError("All checklist steps are already completed for this case.")
+
+        now = datetime.now()
+        active.started_at = now - timedelta(minutes=minutes)
+        active.due_at = active.started_at + timedelta(minutes=settings.STEP_REMINDER_MINUTES)
+        active.is_overdue = now >= active.due_at
+        active.reminder_sent = False
+        active.reminder_sent_at = None
+        self._save_to_disk()
+
+        return self.check_and_dispatch_reminders(case_id, victim_id, current_user=current_user)
+
+    def evaluate_all_active_reminders(self) -> int:
+        """Called periodically by FastAPI background scheduler to send 30-minute overdue reminders."""
+        total_sent = 0
+        for case_id, tracking in list(self._tracking_store.items()):
+            victim = self._resolve_victim_profile(tracking, None)
+            self._sync_step_states(tracking, current_user=None, evaluate_reminders=False)
+            sent = reminder_service.evaluate_case_reminders(
+                tracking=tracking,
+                recipient_email=victim["email"],
+                recipient_phone=victim["phone"],
+                sla_minutes=settings.STEP_REMINDER_MINUTES,
+            )
+            if sent:
+                total_sent += len(sent)
+                self._sync_step_states(tracking, current_user=None, evaluate_reminders=False)
+                self._save_to_disk()
+        return total_sent
+
+    def get_emergency_dashboard(
+        self,
+        case_id: str,
+        victim_id: str,
+        current_user: Optional[UserProfile] = None,
+    ) -> EmergencyDashboardData:
+        tracking = self.get_case_tracking(case_id, victim_id, current_user=current_user)
         
         pending_items = [it for it in tracking.checklist_items if not it.is_completed]
         completed_count = len(tracking.checklist_items) - len(pending_items)
@@ -1020,6 +1755,7 @@ class CaseTrackingService:
             completed_checklist_count=completed_count,
             total_checklist_count=total_count,
             completion_percentage=percentage,
+            active_step_sla=tracking.active_step_sla,
             ready_documents=tracking.ready_documents,
             follow_up_info=tracking.follow_up_info or self._build_follow_up_info(),
             reference_numbers=ref_dict,

@@ -43,13 +43,22 @@ class StatusHistoryItem(BaseModel):
 
 class EmergencyChecklistItem(BaseModel):
     id: str
+    step_order: int = 1
     stage: ActionStage
     title: str
     description: str
     is_completed: bool = False
+    started_at: Optional[datetime] = None
+    due_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
+    elapsed_seconds: Optional[int] = None
     completion_source: Optional[str] = None  # "AUTOMATIC" or "MANUAL"
     is_auto_completable: bool = False
+    is_locked: bool = False
+    is_overdue: bool = False
+    reminder_sent: bool = False
+    reminder_sent_at: Optional[datetime] = None
+    core_action_key: Optional[str] = None  # e.g. CALL_1930, INFORM_BANK, PRESERVE_EVIDENCE, FILE_PORTAL
     action_url: Optional[str] = None
     action_label: Optional[str] = None
     category: Optional[str] = None
@@ -107,6 +116,68 @@ class FollowUpInfo(BaseModel):
     bank_nodal_advisory: str
 
 
+class BankEmailDraft(BaseModel):
+    case_id: str
+    case_number: str
+    to_email: str
+    cc_emails: List[str] = Field(default_factory=list)
+    subject: str
+    body: str
+    mailto_url: str
+    victim_bank: str
+    beneficiary_bank: Optional[str] = None
+    transaction_details: Dict[str, Any] = Field(default_factory=dict)
+    included_fields: List[str] = Field(default_factory=list)
+    missing_fields: List[str] = Field(default_factory=list)
+    email_sent_confirmed: bool = False
+    email_sent_at: Optional[datetime] = None
+    smtp_configured: bool = False
+    delivery_method: Optional[str] = None
+    generated_at: datetime = Field(default_factory=datetime.now)
+
+
+class ReminderNotification(BaseModel):
+    id: str
+    case_id: str
+    case_number: str
+    step_id: str
+    step_order: int
+    step_title: str
+    recipient_email: str
+    recipient_phone: Optional[str] = None
+    channel: str = "IN_APP_ALERT"  # IN_APP_ALERT, SMTP_EMAIL, WEBHOOK
+    status: str = "DELIVERED"  # DELIVERED, FAILED
+    due_at: datetime
+    sent_at: datetime = Field(default_factory=datetime.now)
+    minutes_overdue: int = 0
+    message: str
+    acknowledged: bool = False
+    acknowledged_at: Optional[datetime] = None
+
+
+class ActiveStepSlaStatus(BaseModel):
+    active_step_id: Optional[str] = None
+    active_step_order: Optional[int] = None
+    active_step_title: Optional[str] = None
+    core_action_key: Optional[str] = None
+    started_at: Optional[datetime] = None
+    due_at: Optional[datetime] = None
+    seconds_remaining: Optional[int] = None
+    minutes_overdue: int = 0
+    is_overdue: bool = False
+    sla_minutes: int = 30
+    all_completed: bool = False
+
+
+class ReminderSummaryResponse(BaseModel):
+    case_id: str
+    active_step_sla: ActiveStepSlaStatus
+    reminders: List[ReminderNotification] = Field(default_factory=list)
+    newly_dispatched_count: int = 0
+    unacknowledged_count: int = 0
+    checked_at: datetime = Field(default_factory=datetime.now)
+
+
 class CaseTrackingDetail(BaseModel):
     case_id: str
     case_number: str
@@ -131,6 +202,13 @@ class CaseTrackingDetail(BaseModel):
     bank_submission_confirmed: bool = False
     police_station_ref: Optional[str] = None
     submission_confirmed_at: Optional[datetime] = None
+
+    # R2 Bank Alert Email & 30-Minute SLA Tracking
+    bank_email_sent: bool = False
+    bank_email_sent_at: Optional[datetime] = None
+    bank_email_to: Optional[str] = None
+    active_step_sla: Optional[ActiveStepSlaStatus] = None
+    reminders: List[ReminderNotification] = Field(default_factory=list)
 
     checklist_items: List[EmergencyChecklistItem] = Field(default_factory=list)
     timeline: List[TimelineEvent] = Field(default_factory=list)
@@ -162,6 +240,7 @@ class EmergencyDashboardData(BaseModel):
     completed_checklist_count: int
     total_checklist_count: int
     completion_percentage: int
+    active_step_sla: Optional[ActiveStepSlaStatus] = None
     ready_documents: List[ReadyDocumentItem]
     follow_up_info: FollowUpInfo
     reference_numbers: Dict[str, Optional[str]]
@@ -201,4 +280,16 @@ class UpdateComplaintStatusRequest(BaseModel):
 
 class ToggleChecklistItemRequest(BaseModel):
     is_completed: bool
+
+
+class SendBankEmailRequest(BaseModel):
+    to_email: Optional[str] = None
+    subject: Optional[str] = None
+    body: Optional[str] = None
+    send_via_smtp: bool = False
+    auto_complete_bank_step: bool = True
+
+
+class DemoAdvanceClockRequest(BaseModel):
+    minutes: int = Field(default=31, ge=1, le=1440)
 

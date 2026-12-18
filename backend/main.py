@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,6 +13,31 @@ from app.core.exceptions import (
     validation_exception_handler
 )
 from app.api.router import api_router
+from app.services.case_tracking_service import case_tracking_service
+
+
+async def _reminder_scheduler_loop():
+    """Background task polling every 30s to dispatch 30-minute overdue step reminders."""
+    while True:
+        try:
+            case_tracking_service.evaluate_all_active_reminders()
+        except Exception as exc:
+            print(f"[ReminderScheduler] Error evaluating reminders: {exc}")
+        await asyncio.sleep(settings.REMINDER_CHECK_INTERVAL_SECONDS)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    task = asyncio.create_task(_reminder_scheduler_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -23,6 +50,7 @@ app = FastAPI(
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
     docs_url=f"{settings.API_V1_STR}/docs",
     redoc_url=f"{settings.API_V1_STR}/redoc",
+    lifespan=lifespan,
 )
 
 # Configure CORS Middleware

@@ -25,7 +25,12 @@ import {
   History,
   X,
   Copy,
-  Check
+  Check,
+  Mail,
+  BellRing,
+  Lock,
+  Play,
+  Timer
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -44,17 +49,26 @@ import {
   generateCaseComplaints,
   fetchOfficialReportingLinks,
   downloadComplaintPdfBlob,
-  getComplaintPdfDownloadUrl
+  getComplaintPdfDownloadUrl,
+  fetchBankEmailDraft,
+  sendOrConfirmBankEmail,
+  fetchCaseReminders,
+  checkCaseReminders,
+  acknowledgeReminder,
+  demoAdvanceReminderClock
 } from "@/lib/api-client";
 import {
   FraudCaseSummary,
   CaseTrackingDetail,
   EmergencyChecklistItem,
   ComplaintStatus,
-  OfficialLinkItem
+  OfficialLinkItem,
+  BankEmailDraft,
+  ReminderNotification,
+  ActiveStepSlaStatus
 } from "@/types";
 
-type TrackingTab = "checklist" | "timeline" | "references" | "notes" | "documents" | "links";
+type TrackingTab = "checklist" | "email" | "timeline" | "references" | "notes" | "documents" | "links";
 
 const STATUS_LABELS: Record<ComplaintStatus, { label: string; badgeClass: string }> = {
   NOT_SUBMITTED: { label: "Not Submitted", badgeClass: "bg-slate-100 text-slate-700 border-slate-300" },
@@ -112,6 +126,26 @@ export default function EmergencyResponseDashboardPage() {
   // Feedback banner
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
+  // R2: Bank Alert Email Draft State
+  const [bankEmailDraft, setBankEmailDraft] = useState<BankEmailDraft | null>(null);
+  const [emailTo, setEmailTo] = useState("");
+  const [emailSubject, setEmailSubject] = useState("");
+  const [emailBody, setEmailBody] = useState("");
+  const [isSendingEmail, setIsSendingEmail] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState(false);
+
+  // R2: 30-Min Step SLA & Reminders State
+  const [reminders, setReminders] = useState<ReminderNotification[]>([]);
+  const [activeSla, setActiveSla] = useState<ActiveStepSlaStatus | null>(null);
+  const [isCheckingSla, setIsCheckingSla] = useState(false);
+  const [liveClockTick, setLiveClockTick] = useState<number>(Date.now());
+
+  // Live 1-second timer tick for smooth SLA countdown
+  useEffect(() => {
+    const timer = setInterval(() => setLiveClockTick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   // Load user's fraud cases
   useEffect(() => {
     async function loadCases() {
@@ -130,24 +164,58 @@ export default function EmergencyResponseDashboardPage() {
     loadCases();
   }, [token]);
 
-  // Load tracking details & sync form states
+  // Load tracking details, bank email draft & reminders; poll SLA every 30s
   useEffect(() => {
     if (!selectedCaseId) return;
 
-    async function loadTracking() {
-      const res = await fetchCaseTracking(selectedCaseId, token);
-      if (res.success && res.data) {
-        setTracking(res.data);
-        setSelectedStatus(res.data.complaint_status || "NOT_SUBMITTED");
-        setNcrpToken(res.data.ncrp_acknowledgement_token || "");
-        setBankSr(res.data.bank_dispute_sr_number || "");
-        setPoliceRef(res.data.police_station_ref || "");
-        setNcrpSubmitted(res.data.ncrp_submission_confirmed || false);
-        setBankSubmitted(res.data.bank_submission_confirmed || false);
+    async function loadTrackingAndR2() {
+      const [trackRes, emailRes, remRes] = await Promise.all([
+        fetchCaseTracking(selectedCaseId, token),
+        fetchBankEmailDraft(selectedCaseId, token),
+        fetchCaseReminders(selectedCaseId, token)
+      ]);
+
+      if (trackRes.success && trackRes.data) {
+        setTracking(trackRes.data);
+        setSelectedStatus(trackRes.data.complaint_status || "NOT_SUBMITTED");
+        setNcrpToken(trackRes.data.ncrp_acknowledgement_token || "");
+        setBankSr(trackRes.data.bank_dispute_sr_number || "");
+        setPoliceRef(trackRes.data.police_station_ref || "");
+        setNcrpSubmitted(trackRes.data.ncrp_submission_confirmed || false);
+        setBankSubmitted(trackRes.data.bank_submission_confirmed || false);
+        if (trackRes.data.active_step_sla) setActiveSla(trackRes.data.active_step_sla);
+        if (trackRes.data.reminders) setReminders(trackRes.data.reminders);
+      }
+
+      if (emailRes.success && emailRes.data) {
+        setBankEmailDraft(emailRes.data);
+        setEmailTo(emailRes.data.to_email);
+        setEmailSubject(emailRes.data.subject);
+        setEmailBody(emailRes.data.body);
+      }
+
+      if (remRes.success && remRes.data) {
+        setActiveSla(remRes.data.active_step_sla);
+        setReminders(remRes.data.reminders || []);
       }
     }
 
-    loadTracking();
+    loadTrackingAndR2();
+
+    const slaPoll = setInterval(async () => {
+      const remRes = await fetchCaseReminders(selectedCaseId, token);
+      if (remRes.success && remRes.data) {
+        setActiveSla(remRes.data.active_step_sla);
+        setReminders(remRes.data.reminders || []);
+        if (remRes.data.newly_dispatched_count > 0 && typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
+          new Notification("GoldenHour 30-Min Step Reminder", {
+            body: remRes.data.reminders[0]?.message || "A checklist step is overdue (>30 min)."
+          });
+        }
+      }
+    }, 30000);
+
+    return () => clearInterval(slaPoll);
   }, [selectedCaseId, token]);
 
   // Load official links
@@ -166,7 +234,7 @@ export default function EmergencyResponseDashboardPage() {
     setTimeout(() => setFeedbackMsg(null), 5000);
   };
 
-  // Toggle checklist item state
+  // Toggle checklist item state (enforces step order & records exact timestamp)
   const handleToggle = async (itemId: string, currentState: boolean) => {
     if (!selectedCaseId || updatingItemId) return;
     setUpdatingItemId(itemId);
@@ -175,12 +243,141 @@ export default function EmergencyResponseDashboardPage() {
       const res = await toggleChecklistItem(selectedCaseId, itemId, !currentState, token);
       if (res.success && res.data) {
         setTracking(res.data);
-        showToast("success", `Checklist item updated (${!currentState ? "Completed" : "Pending"}).`);
+        if (res.data.active_step_sla) setActiveSla(res.data.active_step_sla);
+        if (res.data.reminders) setReminders(res.data.reminders);
+        showToast(
+          "success",
+          !currentState
+            ? "Step completed & timestamp recorded! Next guided step unlocked."
+            : "Step marked pending."
+        );
+      } else {
+        showToast("error", res.error?.message || "Complete earlier steps first to stay in guided order.");
       }
     } catch (err: any) {
       showToast("error", err.message || "Failed to update item.");
     } finally {
       setUpdatingItemId(null);
+    }
+  };
+
+  const handleConfirmOrSendBankEmail = async (sendViaSmtp: boolean = false) => {
+    if (!selectedCaseId || isSendingEmail) return;
+    setIsSendingEmail(true);
+    try {
+      const res = await sendOrConfirmBankEmail(
+        selectedCaseId,
+        {
+          to_email: emailTo,
+          subject: emailSubject,
+          body: emailBody,
+          send_via_smtp: sendViaSmtp,
+          auto_complete_bank_step: true
+        },
+        token
+      );
+      if (res.success && res.data) {
+        setBankEmailDraft(res.data.draft);
+        setTracking(res.data.tracking);
+        if (res.data.tracking.active_step_sla) setActiveSla(res.data.tracking.active_step_sla);
+        showToast("success", res.data.delivery_message || "Bank alert email confirmed & timestamp recorded!");
+      } else {
+        showToast("error", res.error?.message || "Could not send/confirm bank alert email.");
+      }
+    } catch (err: any) {
+      showToast("error", err.message || "Failed to confirm bank email.");
+    } finally {
+      setIsSendingEmail(false);
+    }
+  };
+
+  const handleCheckSlaNow = async () => {
+    if (!selectedCaseId || isCheckingSla) return;
+    setIsCheckingSla(true);
+    try {
+      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+        Notification.requestPermission().catch(() => {});
+      }
+      const res = await checkCaseReminders(selectedCaseId, token);
+      if (res.success && res.data) {
+        setActiveSla(res.data.active_step_sla);
+        setReminders(res.data.reminders || []);
+        const trackRes = await fetchCaseTracking(selectedCaseId, token);
+        if (trackRes.success && trackRes.data) setTracking(trackRes.data);
+        showToast(
+          res.data.newly_dispatched_count > 0 ? "error" : "success",
+          res.data.newly_dispatched_count > 0
+            ? `30-Min Overdue Alert Triggered: ${res.data.newly_dispatched_count} reminder(s) sent!`
+            : res.data.active_step_sla.is_overdue
+            ? "Active step is overdue; reminder already dispatched."
+            : "30-Min SLA checked: active step is still within the 30-minute target."
+        );
+      }
+    } finally {
+      setIsCheckingSla(false);
+    }
+  };
+
+  const handleDemoSimulateOverdue = async () => {
+    if (!selectedCaseId || isCheckingSla) return;
+    setIsCheckingSla(true);
+    try {
+      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+        Notification.requestPermission().catch(() => {});
+      }
+      const res = await demoAdvanceReminderClock(selectedCaseId, 31, token);
+      if (res.success && res.data) {
+        setActiveSla(res.data.active_step_sla);
+        setReminders(res.data.reminders || []);
+        const trackRes = await fetchCaseTracking(selectedCaseId, token);
+        if (trackRes.success && trackRes.data) setTracking(trackRes.data);
+        if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted" && res.data.reminders[0]) {
+          new Notification("GoldenHour 30-Min Overdue Reminder", {
+            body: res.data.reminders[0].message
+          });
+        }
+        showToast(
+          "error",
+          `Simulated 31m elapsed -> Reminder sent for Step ${res.data.active_step_sla.active_step_order}!`
+        );
+      } else {
+        showToast("error", res.error?.message || "Could not simulate overdue step.");
+      }
+    } finally {
+      setIsCheckingSla(false);
+    }
+  };
+
+  const handleAcknowledgeReminder = async (reminderId: string) => {
+    if (!selectedCaseId) return;
+    const res = await acknowledgeReminder(selectedCaseId, reminderId, token);
+    if (res.success) {
+      setReminders((prev) =>
+        prev.map((r) => (r.id === reminderId ? { ...r, acknowledged: true } : r))
+      );
+      showToast("success", "Reminder acknowledged.");
+    }
+  };
+
+  const handleChecklistStepAction = (item: EmergencyChecklistItem) => {
+    if (item.action_url === "#bank-email-draft") {
+      setActiveTab("email");
+      return;
+    }
+    if (item.action_url === "#ref-numbers-card") {
+      setActiveTab("references");
+      return;
+    }
+    if (item.action_url?.startsWith("http")) {
+      window.open(item.action_url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (item.action_url?.startsWith("tel:")) {
+      window.location.href = item.action_url;
+      return;
+    }
+    if (item.action_url) {
+      window.location.href = item.action_url;
     }
   };
 
@@ -359,6 +556,19 @@ export default function EmergencyResponseDashboardPage() {
   const currentStatusConfig = STATUS_LABELS[tracking?.complaint_status || "NOT_SUBMITTED"];
   const currentStatusLabel = t(`status.${tracking?.complaint_status || "NOT_SUBMITTED"}`, currentStatusConfig.label);
 
+  // Compute live SLA countdown text using liveClockTick
+  const slaDueMs = activeSla?.due_at ? new Date(activeSla.due_at).getTime() : null;
+  const liveDiffSec = slaDueMs !== null ? Math.floor((slaDueMs - liveClockTick) / 1000) : null;
+  const liveIsOverdue = liveDiffSec !== null ? liveDiffSec <= 0 : Boolean(activeSla?.is_overdue);
+  const formatCountdown = (sec: number | null): string => {
+    if (sec === null) return "30m 00s";
+    const abs = Math.abs(sec);
+    const mins = Math.floor(abs / 60);
+    const rem = abs % 60;
+    return `${mins}m ${rem.toString().padStart(2, "0")}s`;
+  };
+  const unacknowledgedReminders = reminders.filter((r) => !r.acknowledged);
+
   return (
     <div className="space-y-8 max-w-5xl mx-auto animate-fadeIn pb-16">
       {/* Top Header & Case Selector */}
@@ -494,6 +704,152 @@ export default function EmergencyResponseDashboardPage() {
                 />
               </div>
             </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* R2: GUIDED STEP 30-MINUTE SLA & OVERDUE REMINDERS PANEL */}
+      {selectedCase && activeSla && (
+        <Card
+          className={`shadow-sm overflow-hidden border ${
+            liveIsOverdue && !activeSla.all_completed
+              ? "border-red-300 bg-red-50/60"
+              : "border-[#BCE1F8] bg-white"
+          }`}
+        >
+          <CardContent className="p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                    activeSla.all_completed
+                      ? "bg-emerald-600 text-white"
+                      : liveIsOverdue
+                      ? "bg-red-600 text-white animate-pulse"
+                      : "bg-[#172F4D] text-white"
+                  }`}
+                >
+                  {activeSla.all_completed ? (
+                    <CheckCircle2 className="w-5 h-5" />
+                  ) : liveIsOverdue ? (
+                    <BellRing className="w-5 h-5" />
+                  ) : (
+                    <Timer className="w-5 h-5" />
+                  )}
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#172F4D]">
+                      {activeSla.all_completed
+                        ? "All Guided Steps Completed"
+                        : `Active Next Step: Step ${activeSla.active_step_order} of ${totalItems}`}
+                    </span>
+                    {!activeSla.all_completed && (
+                      <Badge
+                        className={`text-[10px] font-bold ${
+                          liveIsOverdue
+                            ? "bg-red-600 text-white border-red-700"
+                            : "bg-sky-100 text-sky-900 border-sky-200"
+                        }`}
+                      >
+                        {liveIsOverdue
+                          ? `OVERDUE by ${formatCountdown(liveDiffSec)} — 30m SLA Exceeded`
+                          : `30m SLA: ${formatCountdown(liveDiffSec)} left`}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs sm:text-sm font-bold text-[#172F4D] mt-1">
+                    {activeSla.all_completed
+                      ? "Every guided recovery step has been completed and timestamped."
+                      : activeSla.active_step_title}
+                  </p>
+                  <p className="text-[11px] text-[#71849A] mt-0.5">
+                    Steps are strictly ordered. Reminders automatically dispatch if an active step stays incomplete past 30 minutes.
+                  </p>
+                </div>
+              </div>
+
+              {!activeSla.all_completed && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleCheckSlaNow}
+                    disabled={isCheckingSla}
+                    className="text-xs border-[#DCE7F0] bg-white text-[#172F4D] hover:bg-[#F1F6FB] flex items-center gap-1.5"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isCheckingSla ? "animate-spin" : ""}`} />
+                    Check 30m SLA
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={handleDemoSimulateOverdue}
+                    disabled={isCheckingSla}
+                    className="text-xs bg-amber-600 hover:bg-amber-700 text-white flex items-center gap-1.5 shadow-sm"
+                    title="Shifts active step start time back 31 minutes to test real 30-min SLA reminder dispatch"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    Test +31m Reminder
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {/* Active 30-Minute Overdue Reminders List */}
+            {reminders.length > 0 && (
+              <div className="pt-3 border-t border-[#DCE7F0] space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold text-red-800">
+                  <span className="flex items-center gap-1.5">
+                    <BellRing className="w-4 h-4 text-red-600" />
+                    Dispatched 30-Minute Overdue Reminders ({reminders.length})
+                    {unacknowledgedReminders.length > 0 && (
+                      <span className="bg-red-600 text-white text-[10px] px-2 py-0.5 rounded-full">
+                        {unacknowledgedReminders.length} New
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <div className="space-y-2 max-h-48 overflow-y-auto">
+                  {reminders.map((rem) => (
+                    <div
+                      key={rem.id}
+                      className={`p-3 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                        rem.acknowledged
+                          ? "bg-white/80 border-[#DCE7F0] text-[#71849A]"
+                          : "bg-red-100/80 border-red-300 text-red-950"
+                      }`}
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold">Step {rem.step_order} Overdue Reminder</span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white border border-red-200 text-red-800">
+                            {rem.channel}
+                          </span>
+                          <span className="text-[10px] opacity-80">
+                            Sent: {formatDateTime(rem.sent_at)}
+                          </span>
+                        </div>
+                        <p className="text-[11px] leading-relaxed">{rem.message}</p>
+                      </div>
+                      {!rem.acknowledged ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleAcknowledgeReminder(rem.id)}
+                          className="text-[11px] bg-white border-red-300 text-red-800 hover:bg-red-50 shrink-0"
+                        >
+                          Acknowledge
+                        </Button>
+                      ) : (
+                        <span className="text-[10px] font-semibold text-emerald-700 shrink-0">
+                          Acknowledged
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}
@@ -642,7 +998,19 @@ export default function EmergencyResponseDashboardPage() {
             }`}
           >
             <CheckSquare className="w-4 h-4" />
-            {t("emer.tabs_checklist", "1. Emergency Checklist")} ({totalCompleted}/{totalItems})
+            {t("emer.tabs_checklist", "1. Guided Checklist")} ({totalCompleted}/{totalItems})
+          </button>
+
+          <button
+            onClick={() => setActiveTab("email")}
+            className={`py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap transition-colors ${
+              activeTab === "email"
+                ? "bg-[#172F4D] text-white shadow-sm"
+                : "bg-white text-[#71849A] hover:text-[#172F4D] hover:bg-[#F1F6FB] border border-[#DCE7F0]"
+            }`}
+          >
+            <Mail className="w-4 h-4" />
+            Bank Alert Email {tracking?.bank_email_sent ? "✓" : ""}
           </button>
 
           <button
@@ -715,17 +1083,19 @@ export default function EmergencyResponseDashboardPage() {
         </div>
       ) : (
         <>
-          {/* TAB 1: EMERGENCY CHECKLIST */}
+          {/* TAB 1: GUIDED EMERGENCY CHECKLIST */}
           {activeTab === "checklist" && (
             <div className="space-y-6 animate-fadeIn">
               <StageCard
                 stageNumber="1"
                 title={t("emer.priority1_title", "Priority 1: First 10 Minutes")}
-                subtitle={t("emer.priority1_desc", "Immediate containment: Stop payment & freeze alert")}
+                subtitle={t("emer.priority1_desc", "Immediate containment: Call 1930, alert bank & preserve evidence")}
                 completedCount={completed10m}
                 totalCount={stage10m.length}
                 items={stage10m}
+                activeStepId={activeSla?.active_step_id || null}
                 onToggle={handleToggle}
+                onStepAction={handleChecklistStepAction}
                 updatingItemId={updatingItemId}
                 t={t}
                 formatDateTime={formatDateTime}
@@ -734,11 +1104,13 @@ export default function EmergencyResponseDashboardPage() {
               <StageCard
                 stageNumber="2"
                 title={t("emer.priority2_title", "Priority 2: Within 1 Hour")}
-                subtitle={t("emer.priority2_desc", "Formal cybercrime reporting & inter-bank lien requisition")}
+                subtitle={t("emer.priority2_desc", "Formal cybercrime.gov.in portal filing & bank email dispatch")}
                 completedCount={completed1h}
                 totalCount={stage1h.length}
                 items={stage1h}
+                activeStepId={activeSla?.active_step_id || null}
                 onToggle={handleToggle}
+                onStepAction={handleChecklistStepAction}
                 updatingItemId={updatingItemId}
                 t={t}
                 formatDateTime={formatDateTime}
@@ -751,12 +1123,181 @@ export default function EmergencyResponseDashboardPage() {
                 completedCount={completed24h}
                 totalCount={stage24h.length}
                 items={stage24h}
+                activeStepId={activeSla?.active_step_id || null}
                 onToggle={handleToggle}
+                onStepAction={handleChecklistStepAction}
                 updatingItemId={updatingItemId}
                 t={t}
                 formatDateTime={formatDateTime}
               />
             </div>
+          )}
+
+          {/* TAB: BANK ALERT EMAIL DRAFT */}
+          {activeTab === "email" && (
+            <Card className="border-[#DCE7F0] shadow-sm bg-white overflow-hidden animate-fadeIn">
+              <CardHeader className="bg-[#F1F6FB]/80 border-b border-[#DCE7F0] p-4 sm:p-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-[#172F4D] text-white flex items-center justify-center">
+                      <Mail className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-sm sm:text-base font-bold text-[#172F4D]">
+                        Drafted Bank Fraud Alert & Lien Request Email
+                      </CardTitle>
+                      <CardDescription className="text-xs text-[#71849A]">
+                        Pre-filled with all extracted transaction details ({bankEmailDraft?.victim_bank || "Issuing Bank"}) for immediate bank nodal escalation.
+                      </CardDescription>
+                    </div>
+                  </div>
+
+                  {bankEmailDraft?.email_sent_confirmed ? (
+                    <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-xs font-bold px-3 py-1">
+                      Sent at {formatDateTime(bankEmailDraft.email_sent_at)}
+                    </Badge>
+                  ) : (
+                    <Badge className="bg-amber-100 text-amber-800 border-amber-200 text-xs font-bold px-3 py-1">
+                      Draft Ready to Send
+                    </Badge>
+                  )}
+                </div>
+              </CardHeader>
+
+              <CardContent className="p-4 sm:p-6 space-y-5">
+                {/* Transaction Fields Coverage Checklist */}
+                {bankEmailDraft && (
+                  <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] space-y-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#172F4D] block">
+                      Transaction Parameters Included ({bankEmailDraft.included_fields.length})
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {bankEmailDraft.included_fields.map((field) => (
+                        <span
+                          key={field}
+                          className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200"
+                        >
+                          ✓ {field}
+                        </span>
+                      ))}
+                      {bankEmailDraft.missing_fields.map((field) => (
+                        <span
+                          key={field}
+                          className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200"
+                        >
+                          Pending: {field}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-[#172F4D] mb-1">
+                      To (Bank Nodal / Fraud Desk Email)
+                    </label>
+                    <input
+                      type="email"
+                      value={emailTo}
+                      onChange={(e) => setEmailTo(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] text-xs font-mono text-[#172F4D] focus:outline-none focus:border-[#172F4D]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#172F4D] mb-1">
+                      CC (Beneficiary Bank Escalation)
+                    </label>
+                    <input
+                      type="text"
+                      readOnly
+                      value={bankEmailDraft?.cc_emails?.join(", ") || "None"}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-[#DCE7F0] text-xs font-mono text-[#71849A]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#172F4D] mb-1">
+                    Email Subject
+                  </label>
+                  <input
+                    type="text"
+                    value={emailSubject}
+                    onChange={(e) => setEmailSubject(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] text-xs font-semibold text-[#172F4D] focus:outline-none focus:border-[#172F4D]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#172F4D] mb-1">
+                    Email Body (Full Transaction Details)
+                  </label>
+                  <textarea
+                    rows={14}
+                    value={emailBody}
+                    onChange={(e) => setEmailBody(e.target.value)}
+                    className="w-full px-4 py-3 rounded-xl bg-[#FAFDFE] border border-[#DCE7F0] text-xs font-mono text-[#172F4D] leading-relaxed focus:outline-none focus:border-[#172F4D]"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#DCE7F0]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={bankEmailDraft?.mailto_url || `mailto:${emailTo}?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`}
+                      className="inline-flex"
+                    >
+                      <Button
+                        type="button"
+                        className="bg-[#172F4D] hover:bg-[#263F61] text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-sm"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                        Open in Email App (mailto)
+                      </Button>
+                    </a>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        navigator.clipboard.writeText(`To: ${emailTo}\nSubject: ${emailSubject}\n\n${emailBody}`);
+                        setCopiedEmail(true);
+                        setTimeout(() => setCopiedEmail(false), 2500);
+                        showToast("success", "Bank alert email copied to clipboard.");
+                      }}
+                      className="text-xs border-[#DCE7F0] text-[#172F4D] hover:bg-[#F1F6FB] flex items-center gap-1.5"
+                    >
+                      {copiedEmail ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                      {copiedEmail ? "Copied!" : "Copy Full Email"}
+                    </Button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {bankEmailDraft?.smtp_configured && (
+                      <Button
+                        type="button"
+                        disabled={isSendingEmail}
+                        onClick={() => handleConfirmOrSendBankEmail(true)}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-sm"
+                      >
+                        {isSendingEmail ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                        Send Directly via SMTP
+                      </Button>
+                    )}
+
+                    <Button
+                      type="button"
+                      disabled={isSendingEmail}
+                      onClick={() => handleConfirmOrSendBankEmail(false)}
+                      className="bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-sm"
+                    >
+                      {isSendingEmail ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                      Confirm Email Sent & Record Time
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
           )}
 
           {/* TAB 2: ACTION TIMELINE */}
@@ -1346,7 +1887,7 @@ export default function EmergencyResponseDashboardPage() {
   );
 }
 
-// Stage Card Component with Auto / Manual Badges and Toggle Checkboxes
+// Stage Card Component with Guided Order, Lock States, Direct Actions, and Timestamps
 function StageCard({
   stageNumber,
   title,
@@ -1354,7 +1895,9 @@ function StageCard({
   completedCount,
   totalCount,
   items,
+  activeStepId,
   onToggle,
+  onStepAction,
   updatingItemId,
   t,
   formatDateTime
@@ -1365,12 +1908,22 @@ function StageCard({
   completedCount: number;
   totalCount: number;
   items: EmergencyChecklistItem[];
+  activeStepId: string | null;
   onToggle: (itemId: string, currentState: boolean) => void;
+  onStepAction: (item: EmergencyChecklistItem) => void;
   updatingItemId: string | null;
   t: (key: string, defaultText?: string) => string;
   formatDateTime: (dateString: string | null | undefined) => string;
 }) {
   const isAllDone = totalCount > 0 && completedCount === totalCount;
+
+  const formatDuration = (secs?: number | null) => {
+    if (secs === undefined || secs === null) return null;
+    if (secs < 60) return `${secs}s`;
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m}m ${s}s`;
+  };
 
   return (
     <Card className="border-[#DCE7F0] shadow-sm bg-white overflow-hidden">
@@ -1407,38 +1960,72 @@ function StageCard({
         {items.map((item) => {
           const isBusy = updatingItemId === item.id;
           const isAuto = item.completion_source === "AUTOMATIC";
+          const isLocked = Boolean(item.is_locked && !item.is_completed);
+          const isActive = !item.is_completed && (item.id === activeStepId || !isLocked);
+          const durationText = formatDuration(item.elapsed_seconds);
 
           return (
             <div
               key={item.id}
-              onClick={() => !isBusy && onToggle(item.id, item.is_completed)}
-              className={`p-3.5 sm:p-4 rounded-xl border transition-all cursor-pointer flex items-start gap-3.5 select-none ${
+              onClick={() => {
+                if (isBusy) return;
+                onToggle(item.id, item.is_completed);
+              }}
+              className={`p-3.5 sm:p-4 rounded-xl border transition-all flex items-start gap-3.5 select-none ${
                 item.is_completed
-                  ? "bg-emerald-50/50 border-emerald-200 text-[#172F4D]"
-                  : "bg-white border-[#DCE7F0] hover:border-[#172F4D] text-[#172F4D]"
+                  ? "bg-emerald-50/50 border-emerald-200 text-[#172F4D] cursor-pointer"
+                  : isLocked
+                  ? "bg-slate-50/70 border-slate-200 text-slate-500 opacity-80 cursor-not-allowed"
+                  : isActive
+                  ? "bg-[#E1F1FB]/40 border-[#172F4D] ring-1 ring-[#172F4D]/30 text-[#172F4D] cursor-pointer shadow-xs"
+                  : "bg-white border-[#DCE7F0] hover:border-[#172F4D] text-[#172F4D] cursor-pointer"
               }`}
             >
-              {/* Checkbox Icon */}
-              <div className="mt-0.5 shrink-0">
+              {/* Step Order / Checkbox Icon */}
+              <div className="mt-0.5 shrink-0 flex flex-col items-center gap-1">
                 {isBusy ? (
                   <RefreshCw className="w-5 h-5 text-[#172F4D] animate-spin" />
                 ) : item.is_completed ? (
                   <CheckSquare className="w-5 h-5 text-emerald-600" />
+                ) : isLocked ? (
+                  <Lock className="w-5 h-5 text-slate-400" />
                 ) : (
-                  <Square className="w-5 h-5 text-[#8CA0B3] hover:text-[#172F4D]" />
+                  <Square className="w-5 h-5 text-[#172F4D]" />
                 )}
               </div>
 
-              {/* Title, Badges & Description */}
+              {/* Title, Badges, Timestamps & Direct Action Button */}
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-[#172F4D] text-white">
+                    Step {item.step_order}
+                  </span>
+
                   <h4
                     className={`text-xs sm:text-sm font-semibold transition-all ${
-                      item.is_completed ? "text-emerald-900 line-through opacity-85" : "text-[#172F4D]"
+                      item.is_completed ? "text-emerald-900 line-through opacity-85" : isLocked ? "text-slate-600" : "text-[#172F4D]"
                     }`}
                   >
                     {item.title}
                   </h4>
+
+                  {isActive && (
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                      Current Next Step
+                    </span>
+                  )}
+
+                  {isLocked && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/80 text-slate-600">
+                      Complete Step {Math.max(1, item.step_order - 1)} first
+                    </span>
+                  )}
+
+                  {item.is_overdue && !item.is_completed && (
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-red-600 text-white">
+                      Overdue (&gt;30m)
+                    </span>
+                  )}
 
                   {/* Verification Source Indicator Badge */}
                   {item.is_completed ? (
@@ -1451,9 +2038,9 @@ function StageCard({
                     >
                       {isAuto ? "System Verified" : "Citizen Confirmed"}
                     </span>
-                  ) : item.is_auto_completable ? (
+                  ) : item.is_auto_completable && !isLocked ? (
                     <span className="text-[10px] font-medium text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
-                      Auto-Verifies on File/Token
+                      Auto-Verifies on Action
                     </span>
                   ) : null}
                 </div>
@@ -1462,11 +2049,35 @@ function StageCard({
                   {item.description}
                 </p>
 
-                {item.completed_at && (
-                  <span className="text-[10px] text-slate-400 block mt-1">
-                    Verified: {formatDateTime(item.completed_at)}
-                  </span>
-                )}
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                    {item.completed_at && (
+                      <span className="text-emerald-800 font-medium">
+                        Completed: {formatDateTime(item.completed_at)}
+                        {durationText ? ` (${durationText} elapsed)` : ""}
+                      </span>
+                    )}
+                    {!item.is_completed && item.due_at && (
+                      <span className={item.is_overdue ? "text-red-700 font-bold" : "text-[#477DA8] font-medium"}>
+                        30m SLA Due: {formatDateTime(item.due_at)}
+                      </span>
+                    )}
+                  </div>
+
+                  {!isLocked && item.action_label && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onStepAction(item);
+                      }}
+                      className="text-[11px] font-bold px-3 py-1.5 rounded-lg bg-white border border-[#BCE1F8] text-[#172F4D] hover:bg-[#172F4D] hover:text-white transition-colors inline-flex items-center gap-1.5 shadow-2xs"
+                    >
+                      {item.action_label}
+                      <ExternalLink className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           );

@@ -44,6 +44,16 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_MB: int = 15
     ALLOWED_EXTENSIONS: List[str] = ["jpg", "jpeg", "png", "webp", "pdf"]
 
+    # R2 Guided Action SLA & Reminder Delivery (Optional SMTP / Webhook)
+    STEP_REMINDER_MINUTES: int = Field(default=30, env="STEP_REMINDER_MINUTES")
+    REMINDER_CHECK_INTERVAL_SECONDS: int = Field(default=30, env="REMINDER_CHECK_INTERVAL_SECONDS")
+    SMTP_HOST: Optional[str] = Field(default=None, env="SMTP_HOST")
+    SMTP_PORT: int = Field(default=587, env="SMTP_PORT")
+    SMTP_USER: Optional[str] = Field(default=None, env="SMTP_USER")
+    SMTP_PASSWORD: Optional[str] = Field(default=None, env="SMTP_PASSWORD")
+    SMTP_FROM_EMAIL: Optional[str] = Field(default=None, env="SMTP_FROM_EMAIL")
+    REMINDER_WEBHOOK_URL: Optional[str] = Field(default=None, env="REMINDER_WEBHOOK_URL")
+
     @property
     def max_upload_bytes(self) -> int:
         return self.MAX_UPLOAD_SIZE_MB * 1024 * 1024

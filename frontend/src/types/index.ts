@@ -581,16 +581,87 @@ export interface StatusHistoryItem {
 
 export interface EmergencyChecklistItem {
   id: string;
+  step_order: number;
   stage: ActionStage;
   title: string;
   description: string;
   is_completed: boolean;
+  started_at?: string | null;
+  due_at?: string | null;
   completed_at?: string | null;
+  elapsed_seconds?: number | null;
   completion_source?: "AUTOMATIC" | "MANUAL";
   is_auto_completable?: boolean;
+  is_locked?: boolean;
+  is_overdue?: boolean;
+  reminder_sent?: boolean;
+  reminder_sent_at?: string | null;
+  core_action_key?: string | null;
   action_url?: string | null;
   action_label?: string | null;
   category?: string | null;
+}
+
+export interface BankEmailDraft {
+  case_id: string;
+  case_number: string;
+  to_email: string;
+  cc_emails: string[];
+  subject: string;
+  body: string;
+  mailto_url: string;
+  victim_bank: string;
+  beneficiary_bank?: string | null;
+  transaction_details: Record<string, any>;
+  included_fields: string[];
+  missing_fields: string[];
+  email_sent_confirmed: boolean;
+  email_sent_at?: string | null;
+  smtp_configured: boolean;
+  delivery_method?: string | null;
+  generated_at: string;
+}
+
+export interface ReminderNotification {
+  id: string;
+  case_id: string;
+  case_number: string;
+  step_id: string;
+  step_order: number;
+  step_title: string;
+  recipient_email: string;
+  recipient_phone?: string | null;
+  channel: string;
+  status: string;
+  due_at: string;
+  sent_at: string;
+  minutes_overdue: number;
+  message: string;
+  acknowledged: boolean;
+  acknowledged_at?: string | null;
+}
+
+export interface ActiveStepSlaStatus {
+  active_step_id?: string | null;
+  active_step_order?: number | null;
+  active_step_title?: string | null;
+  core_action_key?: string | null;
+  started_at?: string | null;
+  due_at?: string | null;
+  seconds_remaining?: number | null;
+  minutes_overdue: number;
+  is_overdue: boolean;
+  sla_minutes: number;
+  all_completed: boolean;
+}
+
+export interface ReminderSummaryResponse {
+  case_id: string;
+  active_step_sla: ActiveStepSlaStatus;
+  reminders: ReminderNotification[];
+  newly_dispatched_count: number;
+  unacknowledged_count: number;
+  checked_at: string;
 }
 
 export interface TimelineEvent {
@@ -669,6 +740,12 @@ export interface CaseTrackingDetail {
   police_station_ref?: string | null;
   submission_confirmed_at?: string | null;
 
+  bank_email_sent?: boolean;
+  bank_email_sent_at?: string | null;
+  bank_email_to?: string | null;
+  active_step_sla?: ActiveStepSlaStatus | null;
+  reminders?: ReminderNotification[];
+
   checklist_items: EmergencyChecklistItem[];
   timeline: TimelineEvent[];
   follow_up_notes: FollowUpNote[];
@@ -695,6 +772,7 @@ export interface EmergencyDashboardData {
   completed_checklist_count: number;
   total_checklist_count: number;
   completion_percentage: number;
+  active_step_sla?: ActiveStepSlaStatus | null;
   ready_documents: ReadyDocumentItem[];
   follow_up_info: FollowUpInfo;
   reference_numbers: Record<string, string | null>;
