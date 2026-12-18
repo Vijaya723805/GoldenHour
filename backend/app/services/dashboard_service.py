@@ -1,19 +1,101 @@
 import uuid
 import json
+import re
 from pathlib import Path
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Any, Optional
 from app.schemas.dashboard import (
     FraudCaseSummary,
     FraudCaseDetail,
     DashboardStats,
     CaseStatus,
-    CreateCaseRequest
+    CreateCaseRequest,
+    ConfirmCaseDetailsRequest
 )
 from app.schemas.evidence import EvidenceItem, EvidenceCategory
 from app.services.storage_service import storage_service
 
 CASES_STORE_FILE = Path(__file__).resolve().parent.parent.parent / "uploads" / "cases_store.json"
+GOLDEN_HOUR_SECONDS = 60 * 60  # R1.4: First 60 minutes after the incident
+
+
+def parse_timestamp_to_utc_iso(
+    ts_str: Optional[str] = None,
+    date_str: Optional[str] = None,
+    time_str: Optional[str] = None,
+) -> Optional[str]:
+    """
+    Parses an ISO timestamp or extracted date+time strings into a canonical UTC ISO-8601 string ('...Z').
+    Returns None if no valid timestamp is provided (never invents a timestamp).
+    """
+    candidates = []
+    if ts_str and str(ts_str).strip():
+        candidates.append(str(ts_str).strip())
+    if date_str and time_str and str(date_str).strip() and str(time_str).strip():
+        candidates.append(f"{str(date_str).strip()}, {str(time_str).strip()}")
+
+    for raw in candidates:
+        # Handle ISO strings (e.g., 2026-12-18T13:14:00Z or with offset or naive)
+        try:
+            iso_cand = raw.replace("Z", "+00:00")
+            dt = datetime.fromisoformat(iso_cand)
+            if dt.tzinfo is None:
+                # Treat naive local timestamp as system local timezone -> convert to UTC
+                local_tz = datetime.now().astimezone().tzinfo
+                dt = dt.replace(tzinfo=local_tz)
+            dt_utc = dt.astimezone(timezone.utc)
+            return dt_utc.isoformat().replace("+00:00", "Z")
+        except Exception:
+            pass
+
+        # Handle human-readable formats from screenshots (assumed local timezone)
+        cleaned = re.sub(r"\s+", " ", raw.replace(" at ", ", ")).strip()
+        formats = [
+            "%d %b %Y, %I:%M %p",
+            "%d %B %Y, %I:%M %p",
+            "%d %b %Y, %I:%M:%S %p",
+            "%d %B %Y, %I:%M:%S %p",
+            "%d %b %Y %I:%M %p",
+            "%d %b %Y, %H:%M",
+            "%d %b %Y %H:%M",
+            "%d/%m/%Y, %I:%M %p",
+            "%d/%m/%Y, %I:%M:%S %p",
+            "%d/%m/%Y %I:%M %p",
+            "%d/%m/%Y, %H:%M",
+            "%d/%m/%Y %H:%M",
+            "%d-%m-%Y, %I:%M %p",
+            "%d-%m-%Y %I:%M %p",
+            "%d-%m-%Y, %H:%M",
+            "%d-%m-%Y %H:%M",
+            "%b %d, %Y, %I:%M %p",
+            "%B %d, %Y, %I:%M %p",
+            "%Y-%m-%d %H:%M:%S",
+            "%Y-%m-%d %H:%M",
+        ]
+        for fmt in formats:
+            try:
+                dt = datetime.strptime(cleaned, fmt)
+                local_tz = datetime.now().astimezone().tzinfo
+                dt_utc = dt.replace(tzinfo=local_tz).astimezone(timezone.utc)
+                return dt_utc.isoformat().replace("+00:00", "Z")
+            except ValueError:
+                continue
+
+    return None
+
+
+def compute_golden_hour_active(incident_timestamp_utc: Optional[str], confirmed: bool) -> bool:
+    """Returns True only if confirmed incident timestamp is within the 60-minute Golden Hour."""
+    if not incident_timestamp_utc or not confirmed:
+        return False
+    try:
+        dt = datetime.fromisoformat(incident_timestamp_utc.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        elapsed = (datetime.now(timezone.utc) - dt.astimezone(timezone.utc)).total_seconds()
+        return 0 <= elapsed < GOLDEN_HOUR_SECONDS
+    except Exception:
+        return False
 
 
 class DashboardService:
@@ -66,7 +148,16 @@ class DashboardService:
                             e["created_at"] = datetime.fromisoformat(e["created_at"])
                         ev_items.append(EvidenceItem(**e))
                     cdata["evidence_items"] = ev_items
-                    self._cases[cid] = FraudCaseDetail(**cdata)
+                    loaded_case = FraudCaseDetail(**cdata)
+                    # Backfill UTC timestamp for seeded demo case_101 if loading legacy format
+                    if cid == "case_101" and not loaded_case.incident_timestamp_utc:
+                        now_utc = datetime.now(timezone.utc)
+                        loaded_case.incident_timestamp_utc = (now_utc - timedelta(minutes=45)).isoformat().replace("+00:00", "Z")
+                        loaded_case.incident_timestamp_confirmed = True
+                    loaded_case.golden_hour_active = compute_golden_hour_active(
+                        loaded_case.incident_timestamp_utc, loaded_case.incident_timestamp_confirmed
+                    )
+                    self._cases[cid] = loaded_case
 
                 raw_ev = data.get("evidence", {})
                 for cid, ev_list in raw_ev.items():
@@ -83,8 +174,11 @@ class DashboardService:
     def _seed_demo_cases(self):
         """Seeds realistic fictional fraud cases and digital evidence for hackathon testing."""
         now = datetime.now()
+        now_utc = datetime.now(timezone.utc)
 
-        # Demo Case 101
+        # Demo Case 101 (45 minutes into 60-minute Golden Hour)
+        c101_utc = (now_utc - timedelta(minutes=45)).isoformat().replace("+00:00", "Z")
+        c101_local = now - timedelta(minutes=45)
         case_101 = FraudCaseDetail(
             id="case_101",
             case_number="GH-2024-8912",
@@ -92,7 +186,15 @@ class DashboardService:
             title="Unauthorized PhonePe Transfer via Fake Electricity Bill Link",
             fraud_category="PHISHING_PAYMENT_LINK",
             fraud_description="Received an urgent SMS claiming my home electricity power would be disconnected at 9:30 PM tonight unless bill was cleared. Clicked the APK link which opened a payment gateway screen asking for a verification transfer of Rs 24,500.",
-            incident_date=(now - timedelta(minutes=45)).isoformat(),
+            incident_date=c101_utc,
+            transaction_date=c101_local.strftime("%d %b %Y"),
+            transaction_time=c101_local.strftime("%I:%M %p"),
+            incident_timestamp_utc=c101_utc,
+            incident_timestamp_confirmed=True,
+            extraction_confirmed=True,
+            app_used="PhonePe",
+            sender_upi_id="victim.user@okaxis",
+            beneficiary_name="Electricity Power Clearances",
             transaction_id_utr="412890563412",
             amount_lost=24500.0,
             beneficiary_upi_id="rewards.claim77@ybl",
@@ -143,6 +245,7 @@ class DashboardService:
         self._evidence["case_101"] = [ev_1, ev_2]
 
         # Demo Case 102
+        c102_utc = (now_utc - timedelta(days=2)).isoformat().replace("+00:00", "Z")
         case_102 = FraudCaseDetail(
             id="case_102",
             case_number="GH-2024-7621",
@@ -150,7 +253,10 @@ class DashboardService:
             title="OLX Advance Shipping Fee Scam via Fake QR Code",
             fraud_category="FAKE_QR_SCAM",
             fraud_description="Buyer on OLX agreed to buy furniture and sent a QR code stating 'Scan to receive payment'. Scanning the code debited Rs 15,000 from my account instead.",
-            incident_date=(now - timedelta(days=2)).isoformat(),
+            incident_date=c102_utc,
+            incident_timestamp_utc=c102_utc,
+            incident_timestamp_confirmed=True,
+            extraction_confirmed=True,
             transaction_id_utr="412988129034",
             amount_lost=15000.0,
             beneficiary_upi_id="merchantpay.secure@okaxis",
@@ -232,8 +338,16 @@ class DashboardService:
         self._cases["case_104"] = case_104
         self._evidence["case_104"] = []
 
+    def _refresh_golden_hour(self, case: FraudCaseDetail) -> None:
+        if case.incident_timestamp_utc and case.incident_timestamp_confirmed:
+            case.golden_hour_active = compute_golden_hour_active(
+                case.incident_timestamp_utc, case.incident_timestamp_confirmed
+            )
+
     def get_user_stats(self, victim_id: str) -> DashboardStats:
         user_cases = [c for c in self._cases.values() if c.victim_id == victim_id]
+        for c in user_cases:
+            self._refresh_golden_hour(c)
         total_cases = len(user_cases)
         cases_in_prep = len([c for c in user_cases if c.status in [CaseStatus.DRAFT, CaseStatus.IN_PREPARATION, CaseStatus.REVIEW_PENDING]])
         submitted = len([c for c in user_cases if c.status in [CaseStatus.APPROVED, CaseStatus.LIEN_REQUESTED, CaseStatus.SUBMITTED_TO_CYBER_CELL, CaseStatus.RECOVERED, CaseStatus.CLOSED]])
@@ -250,8 +364,10 @@ class DashboardService:
             active_golden_hour_cases=active_golden
         )
 
-    def get_recent_cases(self, victim_id: str, limit: int = 15) -> List[FraudCaseSummary]:
+    def get_recent_cases(self, victim_id: str, limit: int = 50) -> List[FraudCaseSummary]:
         user_cases = [c for c in self._cases.values() if c.victim_id == victim_id]
+        for c in user_cases:
+            self._refresh_golden_hour(c)
         user_cases.sort(key=lambda c: c.created_at, reverse=True)
         return user_cases[:limit]
 
@@ -262,6 +378,7 @@ class DashboardService:
         # Verify ownership (or allow demo)
         if case.victim_id != victim_id and victim_id != "user_demo_772":
             return None
+        self._refresh_golden_hour(case)
         # Sync latest evidence items
         case.evidence_items = self._evidence.get(case_id, [])
         case.evidence_count = len(case.evidence_items)
@@ -299,6 +416,15 @@ class DashboardService:
                     )
                     attached_evidence.append(ev_item)
 
+        resolved_utc = parse_timestamp_to_utc_iso(
+            ts_str=req.incident_timestamp_utc or req.incident_date,
+            date_str=req.transaction_date,
+            time_str=req.transaction_time,
+        )
+        # R1.4: Only mark confirmed when explicitly confirmed by user (never invent timestamp)
+        ts_confirmed = bool(resolved_utc and req.incident_timestamp_confirmed)
+        golden_active = compute_golden_hour_active(resolved_utc, ts_confirmed)
+
         new_case = FraudCaseDetail(
             id=case_id,
             case_number=case_number,
@@ -306,11 +432,19 @@ class DashboardService:
             title=req.title,
             fraud_category=req.fraud_category,
             fraud_description=req.fraud_description,
-            incident_date=req.incident_date or now.isoformat(),
+            incident_date=resolved_utc or req.incident_date,
+            transaction_date=req.transaction_date,
+            transaction_time=req.transaction_time,
+            incident_timestamp_utc=resolved_utc,
+            incident_timestamp_confirmed=ts_confirmed,
+            extraction_confirmed=req.extraction_confirmed,
             transaction_id_utr=req.transaction_id_utr,
             amount_lost=req.amount_lost,
             beneficiary_upi_id=req.beneficiary_upi_id,
             beneficiary_bank=req.beneficiary_bank,
+            beneficiary_name=req.beneficiary_name,
+            sender_upi_id=req.sender_upi_id,
+            app_used=req.app_used,
             preferred_language=req.preferred_language,
             contact_phone=req.contact_phone,
             contact_email=req.contact_email,
@@ -318,7 +452,7 @@ class DashboardService:
             status=CaseStatus.REVIEW_PENDING,
             created_at=now,
             updated_at=now,
-            golden_hour_active=True,
+            golden_hour_active=golden_active,
             evidence_count=len(attached_evidence),
             evidence_items=attached_evidence
         )
@@ -327,6 +461,62 @@ class DashboardService:
         self._evidence[case_id] = attached_evidence
         self._save_to_disk()
         return new_case
+
+    def confirm_case_details(
+        self, case_id: str, victim_id: str, req: ConfirmCaseDetailsRequest
+    ) -> Optional[FraudCaseDetail]:
+        case = self.get_case_detail(case_id, victim_id)
+        if not case:
+            return None
+
+        if req.transaction_id_utr is not None:
+            case.transaction_id_utr = req.transaction_id_utr.strip() or None
+        if req.amount_lost is not None:
+            case.amount_lost = float(req.amount_lost)
+        if req.transaction_date is not None:
+            case.transaction_date = req.transaction_date.strip() or None
+        if req.transaction_time is not None:
+            case.transaction_time = req.transaction_time.strip() or None
+        if req.beneficiary_upi_id is not None:
+            case.beneficiary_upi_id = req.beneficiary_upi_id.strip() or None
+        if req.beneficiary_bank is not None:
+            case.beneficiary_bank = req.beneficiary_bank.strip() or None
+
+        if req.incident_timestamp_utc is not None:
+            parsed = parse_timestamp_to_utc_iso(ts_str=req.incident_timestamp_utc)
+            if not parsed:
+                raise ValueError("Invalid incident_timestamp_utc format; expected ISO-8601 timestamp.")
+            case.incident_timestamp_utc = parsed
+            case.incident_date = parsed
+            case.incident_timestamp_confirmed = True if req.incident_timestamp_confirmed is None else bool(req.incident_timestamp_confirmed)
+        elif req.incident_timestamp_confirmed is not None:
+            if req.incident_timestamp_confirmed and not case.incident_timestamp_utc:
+                parsed = parse_timestamp_to_utc_iso(
+                    ts_str=case.incident_date,
+                    date_str=case.transaction_date,
+                    time_str=case.transaction_time,
+                )
+                if parsed:
+                    case.incident_timestamp_utc = parsed
+            case.incident_timestamp_confirmed = bool(req.incident_timestamp_confirmed and case.incident_timestamp_utc)
+
+        if req.extraction_confirmed is not None:
+            case.extraction_confirmed = req.extraction_confirmed
+
+        case.golden_hour_active = compute_golden_hour_active(
+            case.incident_timestamp_utc, case.incident_timestamp_confirmed
+        )
+        case.updated_at = datetime.now()
+        self._save_to_disk()
+        return case
+
+    def record_complaint_pack_generation(self, case_id: str, generation_ms: float, generated_at_iso: str) -> None:
+        case = self._cases.get(case_id)
+        if case:
+            case.complaint_pack_generation_ms = round(generation_ms, 2)
+            case.complaint_pack_generated_at = generated_at_iso
+            case.updated_at = datetime.now()
+            self._save_to_disk()
 
     def add_evidence(
         self,

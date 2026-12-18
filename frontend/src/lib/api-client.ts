@@ -8,6 +8,7 @@ import {
   FraudCaseSummary,
   FraudCaseDetail,
   CreateCasePayload,
+  ConfirmCaseDetailsPayload,
   EvidenceItem,
   EvidenceCategory,
   EvidenceExtractionResult,
@@ -113,11 +114,63 @@ export async function createFraudCase(
       },
       body: JSON.stringify(payload),
     });
-    return await res.json();
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const detailMsg = Array.isArray(data?.detail)
+        ? data.detail.map((d: any) => d?.msg || JSON.stringify(d)).join(", ")
+        : data?.detail;
+      return {
+        success: false,
+        error: {
+          message:
+            detailMsg ||
+            data?.error?.message ||
+            data?.message ||
+            `Failed to create fraud case (HTTP ${res.status})`,
+        },
+      };
+    }
+    return data;
   } catch (err: any) {
     return {
       success: false,
       error: { message: err.message || "Failed to create fraud case" },
+    };
+  }
+}
+
+export async function confirmCaseDetails(
+  caseId: string,
+  payload: ConfirmCaseDetailsPayload,
+  token?: string | null
+): Promise<ApiResponse<FraudCaseDetail>> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/cases/${caseId}/confirm-details`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getAuthHeaders(token),
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      return {
+        success: false,
+        error: {
+          message:
+            data?.detail ||
+            data?.error?.message ||
+            data?.message ||
+            `Failed to save confirmed details (HTTP ${res.status})`,
+        },
+      };
+    }
+    return data;
+  } catch (err: any) {
+    return {
+      success: false,
+      error: { message: err.message || "Failed to confirm case details" },
     };
   }
 }
@@ -204,8 +257,14 @@ export async function deleteCaseEvidence(
   }
 }
 
-export function getEvidencePreviewUrl(caseId: string, evidenceId: string): string {
-  return `${API_BASE_URL}/cases/${caseId}/evidence/${evidenceId}/preview`;
+export function getEvidencePreviewUrl(caseId: string, evidenceId: string, token?: string | null): string {
+  const t = token || (typeof window !== "undefined" ? localStorage.getItem("goldenhour_token") : null);
+  const q = t ? `?token=${encodeURIComponent(t)}` : "";
+  return `${API_BASE_URL}/cases/${caseId}/evidence/${evidenceId}/preview${q}`;
+}
+
+export function getEvaluationReportDownloadUrl(format: "csv" | "json" = "csv"): string {
+  return `${API_BASE_URL}/extraction/evaluation-report/download?format=${format}`;
 }
 
 export async function analyzeEvidenceIntake(
@@ -599,7 +658,23 @@ export async function generateCaseComplaints(
       },
       body: JSON.stringify({ language, regenerate }),
     });
-    return await res.json();
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const detailMsg = Array.isArray(data?.detail)
+        ? data.detail.map((d: any) => d?.msg || JSON.stringify(d)).join(", ")
+        : data?.detail;
+      return {
+        success: false,
+        error: {
+          message:
+            detailMsg ||
+            data?.error?.message ||
+            data?.message ||
+            `Failed to generate complaint documents (HTTP ${res.status})`,
+        },
+      };
+    }
+    return data;
   } catch (err: any) {
     return {
       success: false,

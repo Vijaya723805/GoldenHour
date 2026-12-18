@@ -53,11 +53,11 @@ def generate_case_complaints(
     )
 
     # Automatically update case tracking document preparation tasks
-    case_tracking_service.mark_documents_generated(case_id=case_id)
+    case_tracking_service.mark_documents_generated(case_id=case_id, victim_id=victim_id)
 
     return ApiResponse(
         success=True,
-        message=f"4 complaint documents generated in {req.language.value.upper()}.",
+        message=f"5 complaint documents generated in {req.language.value.upper()} ({bundle.generation_duration_seconds:.2f}s).",
         data=bundle
     )
 

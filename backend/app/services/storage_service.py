@@ -1,4 +1,5 @@
 import os
+import json
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -14,13 +15,34 @@ class StorageService:
     def __init__(self):
         self.upload_dir = Path(settings.UPLOAD_DIR)
         self.upload_dir.mkdir(parents=True, exist_ok=True)
+        self.registry_file = self.upload_dir / "intake_registry.json"
         self.registry: Dict[str, Dict[str, Any]] = {}
+        self._load_registry()
+
+    def _load_registry(self):
+        try:
+            if self.registry_file.exists():
+                with open(self.registry_file, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    self.registry = data
+        except Exception as e:
+            print(f"[StorageService] Could not load intake registry: {e}")
+
+    def _save_registry(self):
+        try:
+            self.upload_dir.mkdir(parents=True, exist_ok=True)
+            with open(self.registry_file, "w", encoding="utf-8") as f:
+                json.dump(self.registry, f, default=str, indent=2)
+        except Exception as e:
+            print(f"[StorageService] Could not save intake registry: {e}")
 
     def get_evidence_meta(self, evidence_id: str) -> Optional[Dict[str, Any]]:
         return self.registry.get(evidence_id)
 
     def register_evidence(self, evidence_id: str, meta: Dict[str, Any]):
         self.registry[evidence_id] = meta
+        self._save_registry()
 
     async def save_case_evidence(
         self, file: UploadFile, case_id: str, category: str = "OTHER"
@@ -107,6 +129,7 @@ class StorageService:
         res["cloud_status"] = res["storage_location"]
         res["timestamp"] = datetime.now().isoformat()
         self.registry[res["evidence_id"]] = res
+        self._save_registry()
         return res
 
     def delete_evidence_file(self, local_path: str, storage_path: Optional[str] = None) -> bool:

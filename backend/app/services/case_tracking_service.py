@@ -690,45 +690,78 @@ class CaseTrackingService:
         )
 
     def _build_ready_docs(self, case_id: str, case_number: str) -> List[ReadyDocumentItem]:
-        """Constructs ready download links for the 4 core complaint documents."""
-        return [
-            ReadyDocumentItem(
-                doc_type="BANK_FRAUD_COMPLAINT",
-                title="Bank Fraud Dispute Letter",
-                description="Formal dispute letter invoking RBI Circular on Zero Liability for prompt reporting of unauthorized electronic debits.",
-                pdf_url=f"/api/v1/complaints/cases/{case_id}/BANK_FRAUD_COMPLAINT/pdf",
-                view_url=f"/dashboard/cases/{case_id}/complaints",
-                is_ready=True,
-                recommended_stage="WITHIN_10_MINUTES"
+        """Constructs ready download links for all 5 R1 complaint pack documents."""
+        from app.services.complaint_service import complaint_service
+        bundle = complaint_service.get_existing_bundle(case_id)
+        case = dashboard_service._cases.get(case_id)
+        fallback_gen_at = None
+        if case and getattr(case, "complaint_pack_generated_at", None):
+            try:
+                fallback_gen_at = datetime.fromisoformat(case.complaint_pack_generated_at)
+            except Exception:
+                fallback_gen_at = None
+
+        specs = [
+            (
+                "HELPLINE_1930_SCRIPT",
+                "1930 Helpline Call Script",
+                "Structured verbal script with UTR, amount, date/time, payee UPI ID, and incident summary for rapid 1930 reporting.",
+                "WITHIN_10_MINUTES",
             ),
-            ReadyDocumentItem(
-                doc_type="BANK_FREEZE_REQUEST",
-                title="Urgent Account Freeze / Lien Requisition",
-                description="Legal notice to issuing bank to transmit debit-hold lien notification to scammer beneficiary bank under PMLA & RBI guidelines.",
-                pdf_url=f"/api/v1/complaints/cases/{case_id}/BANK_FREEZE_REQUEST/pdf",
-                view_url=f"/dashboard/cases/{case_id}/complaints",
-                is_ready=True,
-                recommended_stage="WITHIN_1_HOUR"
+            (
+                "CYBERCRIME_PORTAL_DRAFT",
+                "Cybercrime Portal Complaint Draft",
+                "Structured complaint dossier organized for copy-paste filing on the official National Cybercrime Reporting Portal (cybercrime.gov.in).",
+                "WITHIN_1_HOUR",
             ),
-            ReadyDocumentItem(
-                doc_type="HELPLINE_1930_SCRIPT",
-                title="1930 Cybercrime Helpline Speaking Script",
-                description="Structured verbal prompt containing exact debit timestamp, 12-digit UTR, and fraudster UPI handle for rapid 1930 intake.",
-                pdf_url=f"/api/v1/complaints/cases/{case_id}/HELPLINE_1930_SCRIPT/pdf",
-                view_url=f"/dashboard/cases/{case_id}/complaints",
-                is_ready=True,
-                recommended_stage="WITHIN_10_MINUTES"
+            (
+                "BANK_FRAUD_COMPLAINT",
+                "Bank Fraud Complaint Letter",
+                "Formal dispute letter invoking RBI Customer Protection Circular for prompt reporting of unauthorized UPI debits.",
+                "WITHIN_10_MINUTES",
             ),
-            ReadyDocumentItem(
-                doc_type="CYBERCRIME_PORTAL_DRAFT",
-                title="Cybercrime Portal (cybercrime.gov.in) Complaint Dossier",
-                description="Comprehensive complaint dossier formatted specifically for copy-paste entry into the Ministry of Home Affairs NCRP portal.",
-                pdf_url=f"/api/v1/complaints/cases/{case_id}/CYBERCRIME_PORTAL_DRAFT/pdf",
-                view_url=f"/dashboard/cases/{case_id}/complaints",
-                is_ready=True,
-                recommended_stage="WITHIN_1_HOUR"
-            )
+            (
+                "BANK_FREEZE_REQUEST",
+                "Bank Account Freeze Request Draft",
+                "Urgent requisition requesting the bank to investigate and take appropriate lien/hold action on the suspected beneficiary account.",
+                "WITHIN_1_HOUR",
+            ),
+            (
+                "SUPPORTING_EVIDENCE_SUMMARY",
+                "Supporting Evidence Summary",
+                "Complete index of uploaded screenshot references, extracted transaction parameters, evidence descriptions, and incident summary.",
+                "WITHIN_1_HOUR",
+            ),
         ]
+
+        items: List[ReadyDocumentItem] = []
+        for doc_type, default_title, desc, stage in specs:
+            doc_obj = bundle.documents.get(doc_type) if bundle and bundle.documents else None
+            gen_at = doc_obj.generated_at if doc_obj else (bundle.created_at if bundle else fallback_gen_at)
+            if doc_obj:
+                doc_status = "User Edited" if doc_obj.is_user_edited else "Ready"
+                title = doc_obj.title
+            elif gen_at:
+                doc_status = "Ready"
+                title = default_title
+            else:
+                doc_status = "Ready (Auto-Generates on Open)"
+                title = default_title
+
+            items.append(
+                ReadyDocumentItem(
+                    doc_type=doc_type,
+                    title=title,
+                    description=desc,
+                    pdf_url=f"/api/v1/complaints/cases/{case_id}/{doc_type}/pdf",
+                    view_url=f"/dashboard/cases/{case_id}/complaints",
+                    is_ready=True,
+                    recommended_stage=stage,
+                    status=doc_status,
+                    generated_at=gen_at,
+                )
+            )
+        return items
 
     def _build_follow_up_info(self, bank_name: str = "State Bank of India") -> FollowUpInfo:
         return FollowUpInfo(
@@ -799,6 +832,12 @@ class CaseTrackingService:
             created_at=created_at,
             updated_at=now,
             golden_hour_active=golden_hour,
+            incident_timestamp_utc=getattr(case, "incident_timestamp_utc", None) if case else None,
+            incident_timestamp_confirmed=getattr(case, "incident_timestamp_confirmed", False) if case else False,
+            transaction_date=getattr(case, "transaction_date", None) if case else None,
+            transaction_time=getattr(case, "transaction_time", None) if case else None,
+            complaint_pack_generation_ms=getattr(case, "complaint_pack_generation_ms", None) if case else None,
+            complaint_pack_generated_at=getattr(case, "complaint_pack_generated_at", None) if case else None,
             checklist_items=chk,
             timeline=timeline,
             follow_up_notes=[],
@@ -814,6 +853,27 @@ class CaseTrackingService:
         self._tracking_store[case_id] = new_tracking
         self._save_to_disk()
         return new_tracking
+
+    def sync_case_metadata(self, case_id: str, case_obj: Any = None):
+        """Syncs confirmed case metadata & UTC timestamp into the tracking record."""
+        if case_id not in self._tracking_store:
+            return
+        case = case_obj or dashboard_service._cases.get(case_id)
+        if not case:
+            return
+        tracking = self._tracking_store[case_id]
+        tracking.amount_lost = case.amount_lost
+        tracking.transaction_id_utr = case.transaction_id_utr
+        tracking.beneficiary_upi_id = case.beneficiary_upi_id
+        tracking.beneficiary_bank = case.beneficiary_bank
+        tracking.golden_hour_active = case.golden_hour_active
+        tracking.incident_timestamp_utc = getattr(case, "incident_timestamp_utc", None)
+        tracking.incident_timestamp_confirmed = getattr(case, "incident_timestamp_confirmed", False)
+        tracking.transaction_date = getattr(case, "transaction_date", None)
+        tracking.transaction_time = getattr(case, "transaction_time", None)
+        tracking.complaint_pack_generation_ms = getattr(case, "complaint_pack_generation_ms", None)
+        tracking.complaint_pack_generated_at = getattr(case, "complaint_pack_generated_at", None)
+        self._save_to_disk()
 
     def _resolve_victim_profile(self, tracking: CaseTrackingDetail, current_user: Optional[UserProfile] = None) -> Dict[str, str]:
         """Resolves victim details dynamically without leaking hardcoded mock names."""
@@ -930,6 +990,20 @@ class CaseTrackingService:
         current_user: Optional[UserProfile] = None,
     ) -> CaseTrackingDetail:
         tracking = self._get_or_create_tracking(case_id, victim_id)
+        # Sync latest case metadata (UTC timestamp, Golden Hour status, confirmed fields)
+        case = dashboard_service.get_case_detail(case_id, victim_id)
+        if case:
+            tracking.amount_lost = case.amount_lost
+            tracking.transaction_id_utr = case.transaction_id_utr
+            tracking.beneficiary_upi_id = case.beneficiary_upi_id
+            tracking.beneficiary_bank = case.beneficiary_bank
+            tracking.golden_hour_active = case.golden_hour_active
+            tracking.incident_timestamp_utc = getattr(case, "incident_timestamp_utc", None)
+            tracking.incident_timestamp_confirmed = getattr(case, "incident_timestamp_confirmed", False)
+            tracking.transaction_date = getattr(case, "transaction_date", None)
+            tracking.transaction_time = getattr(case, "transaction_time", None)
+            tracking.complaint_pack_generation_ms = getattr(case, "complaint_pack_generation_ms", None)
+            tracking.complaint_pack_generated_at = getattr(case, "complaint_pack_generated_at", None)
         # Refresh documents, ordered step lock/SLA state, reminders, and next actions
         self._sync_step_states(tracking, current_user=current_user, evaluate_reminders=True)
         tracking.ready_documents = self._build_ready_docs(case_id, tracking.case_number)
@@ -1240,11 +1314,9 @@ class CaseTrackingService:
         self._save_to_disk()
         return tracking
 
-    def mark_documents_generated(self, case_id: str):
+    def mark_documents_generated(self, case_id: str, victim_id: str = "user_demo_772"):
         """Automatically updates document preparation checklist tasks upon generation."""
-        if case_id not in self._tracking_store:
-            return
-        tracking = self._tracking_store[case_id]
+        tracking = self._get_or_create_tracking(case_id, victim_id)
         now = datetime.now()
 
         for it in tracking.checklist_items:
@@ -1257,8 +1329,8 @@ class CaseTrackingService:
             0,
             TimelineEvent(
                 id=str(uuid.uuid4()),
-                title="Complaint Documents Package Generated",
-                description="Bank dispute letter, freeze requisition, and 1930 speaking script compiled.",
+                title="Complete 5-Document Complaint Pack Generated",
+                description="1930 Helpline Script, Cybercrime Portal Draft, Bank Fraud Letter, Freeze Request Draft, and Supporting Evidence Summary compiled.",
                 event_type="COMPLAINTS_GENERATED",
                 timestamp=now,
                 badge_variant="gold"
@@ -1747,6 +1819,12 @@ class CaseTrackingService:
             complaint_status_updated_at=tracking.complaint_status_updated_at,
             case_created_at=tracking.created_at,
             golden_hour_active=tracking.golden_hour_active,
+            incident_timestamp_utc=tracking.incident_timestamp_utc,
+            incident_timestamp_confirmed=tracking.incident_timestamp_confirmed,
+            transaction_date=tracking.transaction_date,
+            transaction_time=tracking.transaction_time,
+            complaint_pack_generation_ms=tracking.complaint_pack_generation_ms,
+            complaint_pack_generated_at=tracking.complaint_pack_generated_at,
             amount_lost=tracking.amount_lost,
             transaction_id_utr=tracking.transaction_id_utr,
             beneficiary_upi_id=tracking.beneficiary_upi_id,

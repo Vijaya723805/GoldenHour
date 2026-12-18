@@ -35,6 +35,7 @@ import {
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { GoldenHourTimer } from "@/components/dashboard/golden-hour-timer";
 import { useAuth } from "@/context/auth-context";
 import { useLanguage } from "@/context/language-context";
 import {
@@ -47,6 +48,8 @@ import {
   deleteFollowUpNote,
   updateComplaintStatus,
   generateCaseComplaints,
+  fetchCaseComplaints,
+  confirmCaseDetails,
   fetchOfficialReportingLinks,
   downloadComplaintPdfBlob,
   getComplaintPdfDownloadUrl,
@@ -65,7 +68,8 @@ import {
   OfficialLinkItem,
   BankEmailDraft,
   ReminderNotification,
-  ActiveStepSlaStatus
+  ActiveStepSlaStatus,
+  CaseComplaintBundle
 } from "@/types";
 
 type TrackingTab = "checklist" | "email" | "timeline" | "references" | "notes" | "documents" | "links";
@@ -117,6 +121,7 @@ export default function EmergencyResponseDashboardPage() {
   // Documents state
   const [isGeneratingDocs, setIsGeneratingDocs] = useState(false);
   const [downloadingDocType, setDownloadingDocType] = useState<string | null>(null);
+  const [complaintBundle, setComplaintBundle] = useState<CaseComplaintBundle | null>(null);
   const [previewDoc, setPreviewDoc] = useState<{ type?: string; title: string; content: string } | null>(null);
   const [copiedDoc, setCopiedDoc] = useState(false);
 
@@ -164,13 +169,14 @@ export default function EmergencyResponseDashboardPage() {
     loadCases();
   }, [token]);
 
-  // Load tracking details, bank email draft & reminders; poll SLA every 30s
+  // Load tracking details, complaint bundle, bank email draft & reminders; poll SLA every 30s
   useEffect(() => {
     if (!selectedCaseId) return;
 
     async function loadTrackingAndR2() {
-      const [trackRes, emailRes, remRes] = await Promise.all([
+      const [trackRes, compRes, emailRes, remRes] = await Promise.all([
         fetchCaseTracking(selectedCaseId, token),
+        fetchCaseComplaints(selectedCaseId, language || "en", token),
         fetchBankEmailDraft(selectedCaseId, token),
         fetchCaseReminders(selectedCaseId, token)
       ]);
@@ -185,6 +191,10 @@ export default function EmergencyResponseDashboardPage() {
         setBankSubmitted(trackRes.data.bank_submission_confirmed || false);
         if (trackRes.data.active_step_sla) setActiveSla(trackRes.data.active_step_sla);
         if (trackRes.data.reminders) setReminders(trackRes.data.reminders);
+      }
+
+      if (compRes.success && compRes.data) {
+        setComplaintBundle(compRes.data);
       }
 
       if (emailRes.success && emailRes.data) {
@@ -216,7 +226,7 @@ export default function EmergencyResponseDashboardPage() {
     }, 30000);
 
     return () => clearInterval(slaPoll);
-  }, [selectedCaseId, token]);
+  }, [selectedCaseId, token, language]);
 
   // Load official links
   useEffect(() => {
@@ -496,13 +506,17 @@ export default function EmergencyResponseDashboardPage() {
     setIsGeneratingDocs(true);
 
     try {
-      const res = await generateCaseComplaints(selectedCaseId, "en", true, token);
+      const res = await generateCaseComplaints(selectedCaseId, language || "en", true, token);
       if (res.success && res.data) {
+        setComplaintBundle(res.data);
         const trackRes = await fetchCaseTracking(selectedCaseId, token);
         if (trackRes.success && trackRes.data) {
           setTracking(trackRes.data);
         }
-        showToast("success", "5 Legal complaint documents generated. Document checklist tasks auto-verified.");
+        showToast(
+          "success",
+          `All 5 complaint pack documents generated in ${res.data.generation_duration_seconds?.toFixed(2) || "<1"}s. Checklist tasks auto-verified.`
+        );
       } else {
         showToast("error", res.error?.message || "Failed to generate documents.");
       }
@@ -657,6 +671,29 @@ export default function EmergencyResponseDashboardPage() {
           {t("nav.call_1930", "Call 1930 Now (Toll-Free)")}
         </a>
       </div>
+
+      {/* Live R1.4 Golden Hour Countdown Timer */}
+      {tracking && (
+        <GoldenHourTimer
+          caseNumber={tracking.case_number}
+          incidentTimestampUtc={tracking.incident_timestamp_utc}
+          incidentTimestampConfirmed={tracking.incident_timestamp_confirmed}
+          onConfirmTimestamp={async (utcIso) => {
+            if (!selectedCaseId) return;
+            const res = await confirmCaseDetails(
+              selectedCaseId,
+              { incident_timestamp_utc: utcIso, incident_timestamp_confirmed: true },
+              token
+            );
+            if (!res.success || !res.data) {
+              throw new Error(res.error?.message || "Failed to save confirmed incident timestamp.");
+            }
+            const trackRes = await fetchCaseTracking(selectedCaseId, token);
+            if (trackRes.success && trackRes.data) setTracking(trackRes.data);
+            showToast("success", "Confirmed incident timestamp saved (UTC). Golden Hour countdown updated.");
+          }}
+        />
+      )}
 
       {/* Case Overview & Progress Bar */}
       {selectedCase && (
@@ -1664,68 +1701,71 @@ export default function EmergencyResponseDashboardPage() {
 
               {/* 5 Documents Grid */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {[
-                  {
-                    type: "BANK_FRAUD_COMPLAINT",
-                    title: t("emer.doc_bank_letter", "Bank Fraud Dispute & Lien Request Letter"),
-                    desc: "Formal letter disputing transaction under RBI zero-liability rules.",
-                    sampleContent: `URGENT: DISPUTE & FRAUD COMPLAINT UNDER RBI CUSTOMER PROTECTION GUIDELINES\n\nTo,\nThe Principal Nodal Officer / Fraud Risk Management Team\n${selectedCase?.title || "Issuing Bank"}\n\nSubject: Urgent dispute and lien requisition for fraudulent UPI transfer UTR: ${selectedCase?.transaction_id_utr || "Pending"}\n\nDear Sir/Madam,\nI am writing immediately within the Golden Hour window to report an unauthorized UPI debit of INR ${selectedCase?.amount_lost?.toLocaleString() || "0.00"}.\n\nKindly immediately initiate an inter-bank recall and lien marking on the beneficiary account at the receiving bank.\n\nSincerely,\nCitizen Complainant`
-                  },
-                  {
-                    type: "HELPLINE_1930_SCRIPT",
-                    title: t("emer.doc_1930_script", "1930 Helpline Call Script"),
-                    desc: "Step-by-step phone speaking script ensuring you provide all technical parameters without panic.",
-                    sampleContent: `1930 HELPLINE CALL SCRIPT - SPEAK CLEARLY:\n\n1. State: "Hello Officer, I have been defrauded in an unauthorized UPI transaction within the last hour. I need immediate lien marking on the beneficiary wallet."\n2. When asked for details:\n   - My 12-Digit UTR is: ${selectedCase?.transaction_id_utr || "[Provide 12-digit UTR]"}\n   - Beneficiary UPI ID is: ${selectedCase?.beneficiary_upi_id || "[Provide beneficiary VPA]"}\n   - Amount Defrauded: INR ${selectedCase?.amount_lost?.toLocaleString() || "0.00"}\n3. Request: "Kindly log this in the Citizen Financial Cyber Fraud Reporting System (CFCFRS) and provide my NCRP Acknowledgement Token."`
-                  },
-                  {
-                    type: "CYBERCRIME_PORTAL_DRAFT",
-                    title: t("emer.doc_cyber_cell", "Cyber Crime Police Formal Complaint"),
-                    desc: "Structured complaint narrative formatted for cybercrime.gov.in.",
-                    sampleContent: `FORMAL COMPLAINT DRAFT FOR CYBERCRIME.GOV.IN:\n\nCategory: Financial Fraud / UPI Fraud\nSub-Category: Unauthorized Debit\n\n1. TRANSACTION DETAILS:\n- UTR: ${selectedCase?.transaction_id_utr || "Pending"}\n- Beneficiary UPI ID: ${selectedCase?.beneficiary_upi_id || "Pending"}\n- Amount: INR ${selectedCase?.amount_lost?.toLocaleString() || "0.00"}\n\n2. STATEMENT OF COMPLAINT:\nThe complainant was targeted by cyber fraudsters who initiated an unauthorized debit without consent. Complainant prays for immediate fund recovery and registration of formal cyber FIR.`
-                  }
-                ].map((doc) => (
-                  <Card key={doc.type} className="border-[#DCE7F0] shadow-sm bg-white flex flex-col justify-between">
-                    <CardHeader className="p-4 border-b border-[#DCE7F0] bg-[#F1F6FB]/50">
-                      <div className="flex items-start justify-between gap-2">
-                        <CardTitle className="text-xs sm:text-sm font-bold text-[#172F4D]">
-                          {doc.title}
-                        </CardTitle>
-                        <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px] font-semibold shrink-0">
-                          Ready
-                        </Badge>
-                      </div>
-                      <CardDescription className="text-xs text-[#71849A] mt-1">
-                        {doc.desc}
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="p-4 pt-3 flex items-center justify-between gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handlePreviewDoc(doc.type, doc.title, doc.sampleContent)}
-                        className="text-xs border-[#DCE7F0] text-[#172F4D] hover:bg-[#F1F6FB] flex items-center gap-1.5"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        {t("emer.doc_preview", "Preview")}
-                      </Button>
-                      <a
-                        href={getComplaintPdfDownloadUrl(selectedCaseId || cases[0]?.id || "case_101", doc.type, language, token)}
-                        target="_blank"
-                        rel="noreferrer"
-                        download
-                        className="inline-flex"
-                      >
-                        <Button
-                          size="sm"
-                          className="bg-[#172F4D] text-white hover:bg-[#263F61] text-xs flex items-center gap-1.5 shadow-sm min-w-[115px] justify-center cursor-pointer"
+                {(tracking?.ready_documents || []).map((doc) => {
+                  const bundleDoc = complaintBundle?.documents?.[doc.doc_type];
+                  const previewTitle = bundleDoc?.title || doc.title;
+                  const previewBody =
+                    bundleDoc?.content ||
+                    `${doc.title}\n\n${doc.description}\n\nClick "Generate / Refresh Documents" or open Complaint Studio to view and edit the full generated draft.`;
+                  return (
+                    <Card key={doc.doc_type} className="border-[#DCE7F0] shadow-sm bg-white flex flex-col justify-between">
+                      <CardHeader className="p-4 border-b border-[#DCE7F0] bg-[#F1F6FB]/50">
+                        <div className="flex items-start justify-between gap-2">
+                          <CardTitle className="text-xs sm:text-sm font-bold text-[#172F4D]">
+                            {previewTitle}
+                          </CardTitle>
+                          <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-[10px] font-semibold shrink-0">
+                            {doc.status || "Ready"}
+                          </Badge>
+                        </div>
+                        <CardDescription className="text-xs text-[#71849A] mt-1">
+                          {doc.description}
+                        </CardDescription>
+                        <p className="text-[10px] font-mono text-[#71849A] mt-1">
+                          Generated: {doc.generated_at ? formatDateTime(doc.generated_at) : "Ready"}
+                        </p>
+                      </CardHeader>
+                      <CardContent className="p-4 pt-3 flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handlePreviewDoc(doc.doc_type, previewTitle, previewBody)}
+                            className="text-xs border-[#DCE7F0] text-[#172F4D] hover:bg-[#F1F6FB] flex items-center gap-1.5"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            {t("emer.doc_preview", "Preview")}
+                          </Button>
+                          <Link href={doc.view_url}>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="text-xs text-[#172F4D] hover:bg-[#E1F1FB]"
+                            >
+                              <Edit3 className="w-3.5 h-3.5 mr-1" />
+                              Edit
+                            </Button>
+                          </Link>
+                        </div>
+                        <a
+                          href={getComplaintPdfDownloadUrl(selectedCaseId || cases[0]?.id || "case_101", doc.doc_type, language, token)}
+                          target="_blank"
+                          rel="noreferrer"
+                          download
+                          className="inline-flex"
                         >
-                          <Download className="w-3.5 h-3.5" />
-                          <span>{t("emer.doc_download", "Download PDF")}</span>
-                        </Button>
-                      </a>
-                    </CardContent>
-                  </Card>
-                ))}
+                          <Button
+                            size="sm"
+                            className="bg-[#172F4D] text-white hover:bg-[#263F61] text-xs flex items-center gap-1.5 shadow-sm min-w-[115px] justify-center cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>{t("emer.doc_download", "Download PDF")}</span>
+                          </Button>
+                        </a>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
               </div>
             </div>
           )}

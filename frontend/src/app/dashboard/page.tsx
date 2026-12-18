@@ -20,15 +20,17 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/context/auth-context";
 import { useLanguage } from "@/context/language-context";
-import { fetchDashboardStats, fetchDashboardCases } from "@/lib/api-client";
+import { fetchDashboardStats, fetchDashboardCases, confirmCaseDetails } from "@/lib/api-client";
+import { GoldenHourTimer } from "@/components/dashboard/golden-hour-timer";
 import { DashboardStats, FraudCaseSummary, CaseStatus } from "@/types";
 
 export default function DashboardPage() {
-  const { user, token } = useAuth();
+  const { user, token, isLoading: isAuthLoading } = useAuth();
   const { t, formatCurrency, formatDateTime } = useLanguage();
 
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [cases, setCases] = useState<FraudCaseSummary[]>([]);
+  const [selectedTimerCaseId, setSelectedTimerCaseId] = useState<string>("");
   const [filterTab, setFilterTab] = useState<"ALL" | "PREP" | "SUBMITTED">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -53,8 +55,16 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
-    loadData();
-  }, [token]);
+    if (!isAuthLoading) {
+      loadData();
+    }
+  }, [token, isAuthLoading]);
+
+  useEffect(() => {
+    if (!user?.id || typeof window === "undefined") return;
+    const saved = sessionStorage.getItem(`gh_selected_case_${user.id}`);
+    setSelectedTimerCaseId(saved || "");
+  }, [user?.id]);
 
   const filteredCases = cases.filter((c) => {
     if (filterTab === "PREP") {
@@ -95,6 +105,35 @@ export default function DashboardPage() {
     }
   };
 
+  const activeCountdownCase =
+    cases.find((c) => c.id === selectedTimerCaseId) ||
+    cases.find((c) => c.golden_hour_active) ||
+    cases[0] ||
+    null;
+
+  const handleSelectTimerCase = (caseId: string) => {
+    setSelectedTimerCaseId(caseId);
+    if (user?.id && typeof window !== "undefined") {
+      sessionStorage.setItem(`gh_selected_case_${user.id}`, caseId);
+    }
+  };
+
+  const handleConfirmDashboardTimestamp = async (utcIso: string) => {
+    if (!activeCountdownCase) return;
+    const res = await confirmCaseDetails(
+      activeCountdownCase.id,
+      { incident_timestamp_utc: utcIso, incident_timestamp_confirmed: true },
+      token
+    );
+    if (!res.success || !res.data) {
+      throw new Error(res.error?.message || "Failed to save confirmed incident timestamp.");
+    }
+    setCases((prev) =>
+      prev.map((c) => (c.id === activeCountdownCase.id ? { ...c, ...res.data! } : c))
+    );
+    await loadData();
+  };
+
   return (
     <div className="space-y-8 animate-fadeIn pb-12">
       {/* Header Welcome & Primary CTA */}
@@ -130,6 +169,19 @@ export default function DashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* Live R1.4 Golden Hour Countdown Timer */}
+      {activeCountdownCase && (
+        <GoldenHourTimer
+          caseNumber={activeCountdownCase.case_number}
+          incidentTimestampUtc={activeCountdownCase.incident_timestamp_utc}
+          incidentTimestampConfirmed={activeCountdownCase.incident_timestamp_confirmed}
+          onConfirmTimestamp={handleConfirmDashboardTimestamp}
+          cases={cases}
+          selectedCaseId={activeCountdownCase.id}
+          onSelectCase={handleSelectTimerCase}
+        />
+      )}
 
       {/* Golden Hour Urgency Banner (Light Icy-Blue Information Banner) */}
       {stats && stats.active_golden_hour_cases > 0 && (

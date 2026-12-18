@@ -72,6 +72,12 @@ export interface FraudCaseSummary {
   amount_lost: number;
   beneficiary_upi_id?: string;
   beneficiary_bank?: string;
+  transaction_date?: string | null;
+  transaction_time?: string | null;
+  incident_timestamp_utc?: string | null;
+  incident_timestamp_confirmed?: boolean;
+  extraction_confirmed?: boolean;
+  app_used?: string | null;
   status: CaseStatus;
   created_at: string;
   updated_at: string;
@@ -86,6 +92,10 @@ export interface FraudCaseDetail extends FraudCaseSummary {
   contact_phone?: string;
   contact_email?: string;
   fraudster_phone?: string;
+  sender_upi_id?: string | null;
+  beneficiary_name?: string | null;
+  complaint_pack_generation_ms?: number | null;
+  complaint_pack_generated_at?: string | null;
   evidence_items: EvidenceItem[];
 }
 
@@ -94,15 +104,35 @@ export interface CreateCasePayload {
   fraud_category: string;
   fraud_description: string;
   incident_date?: string;
+  transaction_date?: string;
+  transaction_time?: string;
+  incident_timestamp_utc?: string;
+  incident_timestamp_confirmed?: boolean;
+  extraction_confirmed?: boolean;
   amount_lost: number;
   transaction_id_utr?: string;
   beneficiary_upi_id?: string;
   beneficiary_bank?: string;
+  beneficiary_name?: string;
+  sender_upi_id?: string;
+  app_used?: string;
   fraudster_phone?: string;
   preferred_language?: string;
   contact_phone?: string;
   contact_email?: string;
   evidence_ids?: string[];
+}
+
+export interface ConfirmCaseDetailsPayload {
+  transaction_id_utr?: string | null;
+  amount_lost?: number | null;
+  transaction_date?: string | null;
+  transaction_time?: string | null;
+  beneficiary_upi_id?: string | null;
+  beneficiary_bank?: string | null;
+  incident_timestamp_utc?: string | null;
+  incident_timestamp_confirmed?: boolean;
+  extraction_confirmed?: boolean;
 }
 
 export interface IntakeScreenshotItem {
@@ -139,6 +169,8 @@ export interface IntakeAnalysisResult {
   scam_category: string;
   incident_description: string;
   transaction_date_time?: string | null;
+  transaction_date?: string | null;
+  transaction_time?: string | null;
   transaction_id_utr?: string | null;
   beneficiary_upi_id?: string | null;
   fraudster_phone?: string | null;
@@ -501,10 +533,11 @@ export interface TranslateHistoryResponse {
 // ==========================================
 
 export type ComplaintDocType = 
+  | "HELPLINE_1930_SCRIPT"
+  | "CYBERCRIME_PORTAL_DRAFT"
   | "BANK_FRAUD_COMPLAINT"
   | "BANK_FREEZE_REQUEST"
-  | "HELPLINE_1930_SCRIPT"
-  | "CYBERCRIME_PORTAL_DRAFT";
+  | "SUPPORTING_EVIDENCE_SUMMARY";
 
 export interface GeneratedDocument {
   doc_type: ComplaintDocType;
@@ -529,6 +562,8 @@ export interface CaseComplaintBundle {
   overall_verified_score: number;
   citizen_approved: boolean;
   citizen_approval_timestamp?: string | null;
+  generation_duration_ms?: number;
+  generation_duration_seconds?: number;
   created_at: string;
   updated_at: string;
 }
@@ -702,6 +737,7 @@ export interface ReadyDocumentItem {
   view_url: string;
   is_ready: boolean;
   recommended_stage: string;
+  status?: string;
   generated_at?: string | null;
 }
 
@@ -732,6 +768,12 @@ export interface CaseTrackingDetail {
   created_at: string;
   updated_at: string;
   golden_hour_active: boolean;
+  incident_timestamp_utc?: string | null;
+  incident_timestamp_confirmed?: boolean;
+  transaction_date?: string | null;
+  transaction_time?: string | null;
+  complaint_pack_generation_ms?: number | null;
+  complaint_pack_generated_at?: string | null;
 
   ncrp_acknowledgement_token?: string | null;
   ncrp_submission_confirmed: boolean;
@@ -764,6 +806,12 @@ export interface EmergencyDashboardData {
   status_history?: StatusHistoryItem[];
   case_created_at: string;
   golden_hour_active: boolean;
+  incident_timestamp_utc?: string | null;
+  incident_timestamp_confirmed?: boolean;
+  transaction_date?: string | null;
+  transaction_time?: string | null;
+  complaint_pack_generation_ms?: number | null;
+  complaint_pack_generated_at?: string | null;
   amount_lost: number;
   transaction_id_utr?: string | null;
   beneficiary_upi_id?: string | null;
