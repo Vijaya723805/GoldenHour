@@ -20,10 +20,12 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 -- Enable Row Level Security (RLS) on profiles
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can view their own profile" ON public.profiles;
 CREATE POLICY "Users can view their own profile"
     ON public.profiles FOR SELECT
     USING (auth.uid() = id);
 
+DROP POLICY IF EXISTS "Users can update their own profile" ON public.profiles;
 CREATE POLICY "Users can update their own profile"
     ON public.profiles FOR UPDATE
     USING (auth.uid() = id);
@@ -57,14 +59,17 @@ CREATE TABLE IF NOT EXISTS public.fraud_cases (
 -- Enable RLS on fraud_cases
 ALTER TABLE public.fraud_cases ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can view only their own fraud cases" ON public.fraud_cases;
 CREATE POLICY "Users can view only their own fraud cases"
     ON public.fraud_cases FOR SELECT
     USING (auth.uid() = victim_id);
 
+DROP POLICY IF EXISTS "Users can create their own fraud cases" ON public.fraud_cases;
 CREATE POLICY "Users can create their own fraud cases"
     ON public.fraud_cases FOR INSERT
     WITH CHECK (auth.uid() = victim_id);
 
+DROP POLICY IF EXISTS "Users can update their own fraud cases" ON public.fraud_cases;
 CREATE POLICY "Users can update their own fraud cases"
     ON public.fraud_cases FOR UPDATE
     USING (auth.uid() = victim_id);
@@ -89,14 +94,17 @@ CREATE TABLE IF NOT EXISTS public.evidence_files (
 -- Enable RLS on evidence_files
 ALTER TABLE public.evidence_files ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can view only evidence belonging to their cases" ON public.evidence_files;
 CREATE POLICY "Users can view only evidence belonging to their cases"
     ON public.evidence_files FOR SELECT
     USING (auth.uid() = victim_id);
 
+DROP POLICY IF EXISTS "Users can insert evidence for their cases" ON public.evidence_files;
 CREATE POLICY "Users can insert evidence for their cases"
     ON public.evidence_files FOR INSERT
     WITH CHECK (auth.uid() = victim_id);
 
+DROP POLICY IF EXISTS "Users can delete evidence from their cases" ON public.evidence_files;
 CREATE POLICY "Users can delete evidence from their cases"
     ON public.evidence_files FOR DELETE
     USING (auth.uid() = victim_id);
@@ -153,14 +161,17 @@ CREATE TABLE IF NOT EXISTS public.case_tracking (
 
 ALTER TABLE public.case_tracking ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can view their case tracking" ON public.case_tracking;
 CREATE POLICY "Users can view their case tracking"
     ON public.case_tracking FOR SELECT
     USING (auth.uid() = victim_id);
 
+DROP POLICY IF EXISTS "Users can update their case tracking" ON public.case_tracking;
 CREATE POLICY "Users can update their case tracking"
     ON public.case_tracking FOR UPDATE
     USING (auth.uid() = victim_id);
 
+DROP POLICY IF EXISTS "Users can insert their case tracking" ON public.case_tracking;
 CREATE POLICY "Users can insert their case tracking"
     ON public.case_tracking FOR INSERT
     WITH CHECK (auth.uid() = victim_id);
@@ -183,6 +194,7 @@ CREATE TABLE IF NOT EXISTS public.case_checklist_items (
 
 ALTER TABLE public.case_checklist_items ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can manage their case checklist items" ON public.case_checklist_items;
 CREATE POLICY "Users can manage their case checklist items"
     ON public.case_checklist_items FOR ALL
     USING (auth.uid() = victim_id);
@@ -201,10 +213,12 @@ CREATE TABLE IF NOT EXISTS public.case_timeline_events (
 
 ALTER TABLE public.case_timeline_events ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can view their case timeline events" ON public.case_timeline_events;
 CREATE POLICY "Users can view their case timeline events"
     ON public.case_timeline_events FOR SELECT
     USING (auth.uid() = victim_id);
 
+DROP POLICY IF EXISTS "Users can insert their case timeline events" ON public.case_timeline_events;
 CREATE POLICY "Users can insert their case timeline events"
     ON public.case_timeline_events FOR INSERT
     WITH CHECK (auth.uid() = victim_id);
@@ -222,6 +236,7 @@ CREATE TABLE IF NOT EXISTS public.case_follow_up_notes (
 
 ALTER TABLE public.case_follow_up_notes ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can manage their case follow-up notes" ON public.case_follow_up_notes;
 CREATE POLICY "Users can manage their case follow-up notes"
     ON public.case_follow_up_notes FOR ALL
     USING (auth.uid() = victim_id);
