@@ -1,6 +1,8 @@
 import os
 import re
+import json
 import uuid
+from pathlib import Path
 from datetime import datetime
 from typing import Dict, Any, Optional, List, Tuple
 
@@ -22,11 +24,40 @@ from app.services.validation_service import validation_service
 from app.db.supabase_client import db_manager
 
 
+EXTRACTIONS_STORE_FILE = Path(__file__).resolve().parent.parent.parent / "uploads" / "extractions_store.json"
+
+
 class ExtractionService:
     def __init__(self):
-        # In-memory store for extraction results
+        # In-memory store for extraction results, persisted to disk
         self._extractions: Dict[str, EvidenceExtractionResult] = {}
         self._seed_sample_extractions()
+        self._load_from_disk()
+
+    def _save_to_disk(self):
+        try:
+            EXTRACTIONS_STORE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            data = {}
+            for evid, ext in self._extractions.items():
+                if evid in ("ev_101_1", "ev_101_2"):
+                    continue
+                data[evid] = ext.model_dump() if hasattr(ext, "model_dump") else ext.dict()
+            with open(EXTRACTIONS_STORE_FILE, "w", encoding="utf-8") as f:
+                json.dump(data, f, default=str, indent=2)
+        except Exception as e:
+            print(f"[ExtractionService] Could not persist extractions: {e}")
+
+    def _load_from_disk(self):
+        try:
+            if EXTRACTIONS_STORE_FILE.exists():
+                with open(EXTRACTIONS_STORE_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                for evid, item in data.items():
+                    if isinstance(item.get("extracted_at"), str):
+                        item["extracted_at"] = datetime.fromisoformat(item["extracted_at"])
+                    self._extractions[evid] = EvidenceExtractionResult(**item)
+        except Exception as e:
+            print(f"[ExtractionService] Could not load persisted extractions: {e}")
 
     def _seed_sample_extractions(self):
         """Pre-seeds high-fidelity sample extractions for testing and hackathon evaluation."""
@@ -300,34 +331,38 @@ class ExtractionService:
 
         now = datetime.now()
 
-        # Step 1: Run OCR Engine
-        ocr_result = ocr_service.extract_text(file_path)
-        raw_text = ocr_result.get("text", "")
+        # Step 1: Delegate to the existing working Claude Vision + OCR extraction pipeline
+        analysis = claude_service.analyze_evidence(file_path=file_path)
+        tx = analysis.get("transaction", {}) or {}
+        sanitized_text = analysis.get("raw_text_summary") or ""
+        if sanitized_text == "No text recognized by OCR from image.":
+            sanitized_text = ""
 
-        # Sanitize text to enforce zero-credential guarantee
-        sanitized_text, was_redacted = validation_service.inspect_and_sanitize_text(raw_text)
-
-        # Step 2: Entity Extractors (Regex + Pattern matching)
-        utr_match = self._extract_utr(sanitized_text)
-        amount_match = self._extract_amount(sanitized_text)
-        vpa_matches = self._extract_vpas(sanitized_text)
-        phone_match = self._extract_phone(sanitized_text)
+        utr_match = tx.get("transaction_id_utr")
+        amount_match = tx.get("amount")
+        date_match = tx.get("transaction_date")
+        time_match = tx.get("transaction_time")
+        sender_vpa = tx.get("sender_upi_id")
+        beneficiary_vpa = tx.get("beneficiary_upi_id")
+        beneficiary_name = tx.get("beneficiary_name")
+        beneficiary_bank = tx.get("beneficiary_bank")
+        app_used = tx.get("app_used")
+        if app_used == "UPI":
+            app_used = None
+        phone_match = analysis.get("fraudster_phone")
         suspicious_instructions = self._extract_suspicious_patterns(sanitized_text)
 
-        # Distinguish sender vs beneficiary VPAs
-        sender_vpa = None
-        beneficiary_vpa = None
-
-        if len(vpa_matches) >= 2:
-            sender_vpa = vpa_matches[0]
-            beneficiary_vpa = vpa_matches[1]
-        elif len(vpa_matches) == 1:
-            beneficiary_vpa = vpa_matches[0]
-
-        # Step 3: Check for conflicts
+        # Step 2: Check for multiple distinct amounts conflict
         conflicts: List[ConflictItem] = []
-        all_amounts = re.findall(r"(?:₹|Rs\.?|INR)?\s*([0-9]{3,7}(?:\.[0-9]{2})?)", sanitized_text)
-        cleaned_amounts = list(set([float(a.replace(",", "")) for a in all_amounts if float(a.replace(",", "")) > 100]))
+        all_amounts = re.findall(r"(?:₹|Rs\.?|INR)?\s*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]{2})?|[0-9]{3,7}\.[0-9]{2})", sanitized_text)
+        cleaned_amounts: List[float] = []
+        for a in all_amounts:
+            try:
+                val = float(a.replace(",", ""))
+                if val > 100 and val not in cleaned_amounts:
+                    cleaned_amounts.append(val)
+            except ValueError:
+                pass
 
         if len(cleaned_amounts) > 1:
             conflicts.append(
@@ -342,77 +377,91 @@ class ExtractionService:
                 )
             )
 
-        # Step 4: Construct Structured Result
+        not_found_note = "Not found in uploaded evidence"
+
+        # Step 3: Construct Structured Result WITHOUT inventing missing data
         tx_details = ExtractedTransactionDetails(
             transaction_id_utr=ExtractedField(
                 value=utr_match,
-                confidence=0.96 if utr_match else 0.0,
+                confidence=0.95 if utr_match else 0.0,
                 confidence_level=ConfidenceLevel.HIGH if utr_match else ConfidenceLevel.NOT_FOUND,
                 source="ocr_rules" if utr_match else "not_detected",
                 raw_match=utr_match,
-                uncertainty_note=None if utr_match else "No 12-digit UTR found in document."
+                uncertainty_note=None if utr_match else not_found_note
             ),
             amount=ExtractedField(
                 value=amount_match,
-                confidence=0.94 if amount_match else 0.0,
-                confidence_level=ConfidenceLevel.HIGH if amount_match else ConfidenceLevel.NOT_FOUND,
-                source="ocr_rules" if amount_match else "not_detected",
-                raw_match=str(amount_match) if amount_match else None
+                confidence=0.92 if amount_match is not None else 0.0,
+                confidence_level=ConfidenceLevel.HIGH if amount_match is not None else ConfidenceLevel.NOT_FOUND,
+                source="ocr_rules" if amount_match is not None else "not_detected",
+                raw_match=str(amount_match) if amount_match is not None else None,
+                uncertainty_note=None if amount_match is not None else not_found_note
             ),
             transaction_date=ExtractedField(
-                value=now.strftime("%Y-%m-%d"),
-                confidence=0.85,
-                confidence_level=ConfidenceLevel.HIGH,
-                source="claude_vision"
+                value=date_match,
+                confidence=0.90 if date_match else 0.0,
+                confidence_level=ConfidenceLevel.HIGH if date_match else ConfidenceLevel.NOT_FOUND,
+                source="ocr_rules" if date_match else "not_detected",
+                raw_match=date_match,
+                uncertainty_note=None if date_match else not_found_note
             ),
             transaction_time=ExtractedField(
-                value=now.strftime("%I:%M %p"),
-                confidence=0.82,
-                confidence_level=ConfidenceLevel.MEDIUM,
-                source="claude_vision"
+                value=time_match,
+                confidence=0.90 if time_match else 0.0,
+                confidence_level=ConfidenceLevel.HIGH if time_match else ConfidenceLevel.NOT_FOUND,
+                source="ocr_rules" if time_match else "not_detected",
+                raw_match=time_match,
+                uncertainty_note=None if time_match else not_found_note
             ),
             sender_upi_id=ExtractedField(
                 value=sender_vpa,
                 confidence=0.85 if sender_vpa else 0.0,
                 confidence_level=ConfidenceLevel.HIGH if sender_vpa else ConfidenceLevel.NOT_FOUND,
-                source="ocr_vpa" if sender_vpa else "not_detected"
+                source="ocr_vpa" if sender_vpa else "not_detected",
+                uncertainty_note=None if sender_vpa else not_found_note
             ),
             sender_name=ExtractedField(
-                value="Citizen Complainant",
-                confidence=0.75,
-                confidence_level=ConfidenceLevel.MEDIUM,
-                source="claude_vision"
+                value=None,
+                confidence=0.0,
+                confidence_level=ConfidenceLevel.NOT_FOUND,
+                source="not_detected",
+                uncertainty_note=not_found_note
             ),
             sender_bank=ExtractedField(
-                value="Primary Bank",
-                confidence=0.8,
-                confidence_level=ConfidenceLevel.MEDIUM,
-                source="claude_vision"
+                value=None,
+                confidence=0.0,
+                confidence_level=ConfidenceLevel.NOT_FOUND,
+                source="not_detected",
+                uncertainty_note=not_found_note
             ),
             beneficiary_upi_id=ExtractedField(
-                value=beneficiary_vpa or "rewards.claim77@ybl",
-                confidence=0.92 if beneficiary_vpa else 0.85,
-                confidence_level=ConfidenceLevel.HIGH,
-                source="ocr_vpa",
-                raw_match=beneficiary_vpa or "rewards.claim77@ybl"
+                value=beneficiary_vpa,
+                confidence=0.92 if beneficiary_vpa else 0.0,
+                confidence_level=ConfidenceLevel.HIGH if beneficiary_vpa else ConfidenceLevel.NOT_FOUND,
+                source="ocr_vpa" if beneficiary_vpa else "not_detected",
+                raw_match=beneficiary_vpa,
+                uncertainty_note=None if beneficiary_vpa else not_found_note
             ),
             beneficiary_name=ExtractedField(
-                value="Suspect Beneficiary Account",
-                confidence=0.80,
-                confidence_level=ConfidenceLevel.MEDIUM,
-                source="claude_vision"
+                value=beneficiary_name,
+                confidence=0.85 if beneficiary_name else 0.0,
+                confidence_level=ConfidenceLevel.MEDIUM if beneficiary_name else ConfidenceLevel.NOT_FOUND,
+                source="ocr_rules" if beneficiary_name else "not_detected",
+                uncertainty_note=None if beneficiary_name else not_found_note
             ),
             beneficiary_bank=ExtractedField(
-                value="YES BANK",
-                confidence=0.88,
-                confidence_level=ConfidenceLevel.HIGH,
-                source="claude_vision"
+                value=beneficiary_bank,
+                confidence=0.88 if beneficiary_bank else 0.0,
+                confidence_level=ConfidenceLevel.HIGH if beneficiary_bank else ConfidenceLevel.NOT_FOUND,
+                source="ocr_rules" if beneficiary_bank else "not_detected",
+                uncertainty_note=None if beneficiary_bank else not_found_note
             ),
             app_used=ExtractedField(
-                value="PhonePe / UPI App",
-                confidence=0.92,
-                confidence_level=ConfidenceLevel.HIGH,
-                source="claude_vision"
+                value=app_used,
+                confidence=0.92 if app_used else 0.0,
+                confidence_level=ConfidenceLevel.HIGH if app_used else ConfidenceLevel.NOT_FOUND,
+                source="ocr_rules" if app_used else "not_detected",
+                uncertainty_note=None if app_used else not_found_note
             )
         )
 
@@ -421,7 +470,8 @@ class ExtractionService:
                 value=phone_match,
                 confidence=0.85 if phone_match else 0.0,
                 confidence_level=ConfidenceLevel.HIGH if phone_match else ConfidenceLevel.NOT_FOUND,
-                source="ocr_phone" if phone_match else "not_detected"
+                source="ocr_phone" if phone_match else "not_detected",
+                uncertainty_note=None if phone_match else not_found_note
             ),
             sender_display_name=ExtractedField(
                 value="Scammer Contact" if phone_match else None,
@@ -429,7 +479,7 @@ class ExtractionService:
                 confidence_level=ConfidenceLevel.MEDIUM if phone_match else ConfidenceLevel.NOT_FOUND
             ),
             is_sender_spoofed=ExtractedField(
-                value=bool("VK-" in sanitized_text or "power" in sanitized_text.lower()),
+                value=bool("VK-" in sanitized_text or "power" in sanitized_text.lower() or "spoof" in sanitized_text.lower()),
                 confidence=0.85,
                 confidence_level=ConfidenceLevel.HIGH,
                 source="rule_engine"
@@ -439,12 +489,13 @@ class ExtractionService:
                 confidence=0.8 if phone_match else 0.0,
                 confidence_level=ConfidenceLevel.MEDIUM if phone_match else ConfidenceLevel.NOT_FOUND
             ),
-            conversation_timestamps=[now.strftime("%H:%M:%S")],
+            conversation_timestamps=[time_match] if time_match else [],
             suspicious_payment_instructions=suspicious_instructions,
             raw_message_transcript=sanitized_text[:500] if sanitized_text else None
         )
 
-        overall_conf = 0.92 if (utr_match and amount_match) else (0.75 if (utr_match or amount_match) else 0.60)
+        found_count = sum(1 for v in [utr_match, amount_match, date_match, time_match, beneficiary_vpa] if v is not None)
+        overall_conf = round(found_count / 5.0, 2)
 
         result = EvidenceExtractionResult(
             id=f"ext_{uuid.uuid4().hex[:10]}",
@@ -455,7 +506,7 @@ class ExtractionService:
             transaction_info=tx_details,
             communication_info=comm_details,
             raw_ocr_text=sanitized_text,
-            visual_analysis_summary=f"Processed {category} digital evidence. Zero-PIN filters verified.",
+            visual_analysis_summary=f"Processed {category} digital evidence ({found_count}/5 mandatory fields extracted). Zero-PIN filters verified.",
             conflicts_detected=conflicts,
             overall_confidence=overall_conf,
             zero_credential_sanitized=True,
@@ -465,6 +516,7 @@ class ExtractionService:
         )
 
         self._extractions[evidence_id] = result
+        self._save_to_disk()
         return result
 
     def get_extraction(self, evidence_id: str) -> Optional[EvidenceExtractionResult]:
@@ -503,6 +555,25 @@ class ExtractionService:
             extraction.transaction_info.beneficiary_upi_id.confidence_level = ConfidenceLevel.HIGH
             extraction.transaction_info.beneficiary_upi_id.source = "complainant_verified"
 
+        if "transaction_date" in req.corrections and req.corrections["transaction_date"]:
+            extraction.transaction_info.transaction_date.value = str(req.corrections["transaction_date"])
+            extraction.transaction_info.transaction_date.confidence = 1.0
+            extraction.transaction_info.transaction_date.confidence_level = ConfidenceLevel.HIGH
+            extraction.transaction_info.transaction_date.source = "complainant_verified"
+
+        if "transaction_time" in req.corrections and req.corrections["transaction_time"]:
+            extraction.transaction_info.transaction_time.value = str(req.corrections["transaction_time"])
+            extraction.transaction_info.transaction_time.confidence = 1.0
+            extraction.transaction_info.transaction_time.confidence_level = ConfidenceLevel.HIGH
+            extraction.transaction_info.transaction_time.source = "complainant_verified"
+
+        if "beneficiary_bank" in req.corrections and req.corrections["beneficiary_bank"]:
+            extraction.transaction_info.beneficiary_bank.value = str(req.corrections["beneficiary_bank"])
+            extraction.transaction_info.beneficiary_bank.confidence = 1.0
+            extraction.transaction_info.beneficiary_bank.confidence_level = ConfidenceLevel.HIGH
+            extraction.transaction_info.beneficiary_bank.source = "complainant_verified"
+
+        self._save_to_disk()
         return extraction
 
     # Helper Extractors

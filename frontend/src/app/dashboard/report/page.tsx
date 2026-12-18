@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { 
@@ -22,15 +22,25 @@ import {
   Terminal, 
   Copy, 
   ChevronDown, 
-  ChevronUp 
+  ChevronUp,
+  Download,
+  Edit3
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { GoldenHourTimer } from "@/components/dashboard/golden-hour-timer";
+import { parseExtractedDateTimeToLocalInput, localInputToUtcIso } from "@/lib/datetime";
 import { useAuth } from "@/context/auth-context";
 import { useLanguage } from "@/context/language-context";
-import { analyzeEvidenceIntake, createFraudCase } from "@/lib/api-client";
-import { IntakeAnalysisResult, FraudCaseDetail } from "@/types";
+import {
+  analyzeEvidenceIntake,
+  createFraudCase,
+  generateCaseComplaints,
+  confirmCaseDetails,
+  getComplaintPdfDownloadUrl
+} from "@/lib/api-client";
+import { IntakeAnalysisResult, FraudCaseDetail, CaseComplaintBundle, GeneratedDocument } from "@/types";
 
 interface QueuedFile {
   id: string;
@@ -55,6 +65,16 @@ export default function ReportFraudPage() {
   const [intakeResult, setIntakeResult] = useState<IntakeAnalysisResult | null>(null);
   const stageTimersRef = useRef<NodeJS.Timeout[]>([]);
 
+  // Step 2: Editable/Confirmable 5 Mandatory Extracted Fields + Timestamp
+  const [confirmedUtr, setConfirmedUtr] = useState<string>("");
+  const [confirmedVpa, setConfirmedVpa] = useState<string>("");
+  const [confirmedDate, setConfirmedDate] = useState<string>("");
+  const [confirmedTime, setConfirmedTime] = useState<string>("");
+  const [confirmedBank, setConfirmedBank] = useState<string>("");
+  const [confirmedLocalTs, setConfirmedLocalTs] = useState<string>("");
+  const [extractionConfirmed, setExtractionConfirmed] = useState<boolean>(false);
+  const [isEditingExtracted, setIsEditingExtracted] = useState<boolean>(false);
+
   // Step 4 & 5: Incident Details & Manual Defrauded Amount
   const [amountDefrauded, setAmountDefrauded] = useState<string>("");
   const [customTitle, setCustomTitle] = useState<string>("");
@@ -65,10 +85,31 @@ export default function ReportFraudPage() {
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [copiedDiagnostics, setCopiedDiagnostics] = useState(false);
 
-  // Step 6: Case Submission state
+  // Step 6: Case Submission & 5-Doc Pack Generation Timing (<60s)
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState<number>(0);
+  const [extractionDurationMs, setExtractionDurationMs] = useState<number>(0);
+  const [totalPipelineSeconds, setTotalPipelineSeconds] = useState<number | null>(null);
+  const [generationStatusLabel, setGenerationStatusLabel] = useState<string>("");
   const [createdCase, setCreatedCase] = useState<FraudCaseDetail | null>(null);
+  const [generatedBundle, setGeneratedBundle] = useState<CaseComplaintBundle | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<GeneratedDocument | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submitErrorMsg, setSubmitErrorMsg] = useState<string | null>(null);
+
+  // Live elapsed timer during extraction or complaint pack generation
+  useEffect(() => {
+    if (!isAnalyzing && !isSubmitting) return;
+    const t0 = performance.now();
+    const id = setInterval(() => {
+      setElapsedMs(performance.now() - t0);
+    }, 100);
+    return () => clearInterval(id);
+  }, [isAnalyzing, isSubmitting]);
+
+  const parseToLocalInput = (dateStr?: string | null, timeStr?: string | null, combined?: string | null): string => {
+    return parseExtractedDateTimeToLocalInput(dateStr, timeStr, combined);
+  };
 
   // Image Preview Modal
   const [previewModalUrl, setPreviewModalUrl] = useState<string | null>(null);
@@ -145,6 +186,7 @@ export default function ReportFraudPage() {
     stageTimersRef.current = [];
 
     setErrorMsg(null);
+    setSubmitErrorMsg(null);
     setIsAnalyzing(true);
     setExtractionStage(1);
     setAnalysisProgress(t("report.stage_uploading", "Uploading evidence screenshots to secure processing engine..."));
@@ -178,8 +220,11 @@ export default function ReportFraudPage() {
     );
 
     try {
+      const tExtractStart = performance.now();
       const filesToUpload = queuedFiles.map((q) => q.file);
       const res = await analyzeEvidenceIntake(filesToUpload, token);
+      const extractMs = performance.now() - tExtractStart;
+      setExtractionDurationMs(extractMs);
 
       stageTimersRef.current.forEach((t) => clearTimeout(t));
       stageTimersRef.current = [];
@@ -195,8 +240,18 @@ export default function ReportFraudPage() {
       setCustomTitle(res.data.incident_title);
       setCustomDescription(res.data.incident_description);
       setSelectedCategory(res.data.scam_category);
+      setConfirmedUtr(res.data.transaction_id_utr || "");
+      setConfirmedVpa(res.data.beneficiary_upi_id || "");
+      setConfirmedDate(res.data.transaction_date || "");
+      setConfirmedTime(res.data.transaction_time || "");
+      setConfirmedBank(res.data.beneficiary_bank || "");
+      setConfirmedLocalTs(parseToLocalInput(res.data.transaction_date, res.data.transaction_time, res.data.transaction_date_time));
+      setExtractionConfirmed(false);
+      setIsEditingExtracted(false);
       if (res.data.suggested_amount) {
         setAmountDefrauded(String(res.data.suggested_amount));
+      } else {
+        setAmountDefrauded("");
       }
     } catch (err: any) {
       stageTimersRef.current.forEach((t) => clearTimeout(t));
@@ -208,33 +263,68 @@ export default function ReportFraudPage() {
     }
   };
 
-  // Submit Fraud Case
+  // Submit Fraud Case & Automatically Generate Complete 5-Doc Complaint Pack (<60s)
   const handleSubmitCase = async () => {
+    setSubmitErrorMsg(null);
     if (!intakeResult) {
-      setErrorMsg("Please upload screenshots and run AI extraction first.");
+      setSubmitErrorMsg("Please upload screenshots and run AI extraction first.");
+      return;
+    }
+
+    if (!extractionConfirmed) {
+      setSubmitErrorMsg("Please confirm the reviewed transaction details checkbox below before generating the complaint pack.");
       return;
     }
 
     const numAmount = parseFloat(amountDefrauded);
     if (isNaN(numAmount) || numAmount <= 0) {
-      setErrorMsg("Please enter the valid defrauded amount (INR) debited from your account.");
+      setSubmitErrorMsg("Please enter the valid defrauded amount (INR) debited from your account in Step 3.");
       return;
+    }
+
+    let resolvedUtcIso: string | undefined = undefined;
+    if (confirmedLocalTs) {
+      try {
+        resolvedUtcIso = localInputToUtcIso(confirmedLocalTs);
+      } catch (tsErr: any) {
+        setSubmitErrorMsg(tsErr?.message || "Invalid confirmed incident date and time.");
+        return;
+      }
     }
 
     setIsSubmitting(true);
     setErrorMsg(null);
+    setSubmitErrorMsg(null);
+    setGenerationStatusLabel("Saving fraud case and preserved screenshots...");
+    const tPackStart = performance.now();
 
     try {
       const evidenceIds = intakeResult.uploaded_evidence.map((e) => e.evidence_id);
+      const rawTitle = (customTitle || intakeResult.incident_title || "UPI Fraud Incident").trim();
+      const safeTitle = rawTitle.length >= 3 ? rawTitle : "UPI Fraud Incident";
+      const rawDesc = (customDescription || intakeResult.incident_description || "").trim();
+      const safeDesc =
+        rawDesc.length >= 10
+          ? rawDesc
+          : "Unauthorized UPI payment incident reported via uploaded screenshot evidence.";
+
       const payload = {
-        title: customTitle || intakeResult.incident_title,
+        title: safeTitle,
         fraud_category: selectedCategory || intakeResult.scam_category,
-        fraud_description: customDescription || intakeResult.incident_description,
-        incident_date: intakeResult.transaction_date_time || new Date().toISOString(),
+        fraud_description: safeDesc,
+        incident_date: resolvedUtcIso || (confirmedDate && confirmedTime ? `${confirmedDate}, ${confirmedTime}` : intakeResult.transaction_date_time || undefined),
+        transaction_date: confirmedDate || undefined,
+        transaction_time: confirmedTime || undefined,
+        incident_timestamp_utc: resolvedUtcIso,
+        incident_timestamp_confirmed: Boolean(resolvedUtcIso),
+        extraction_confirmed: extractionConfirmed,
         amount_lost: numAmount,
-        transaction_id_utr: intakeResult.transaction_id_utr || undefined,
-        beneficiary_upi_id: intakeResult.beneficiary_upi_id || undefined,
-        beneficiary_bank: intakeResult.beneficiary_bank || undefined,
+        transaction_id_utr: confirmedUtr.trim() || undefined,
+        beneficiary_upi_id: confirmedVpa.trim() || undefined,
+        beneficiary_bank: confirmedBank.trim() || undefined,
+        beneficiary_name: intakeResult.beneficiary_name || undefined,
+        sender_upi_id: intakeResult.sender_upi_id || undefined,
+        app_used: intakeResult.app_used || undefined,
         fraudster_phone: intakeResult.fraudster_phone || undefined,
         preferred_language: user?.preferred_language || "en",
         contact_phone: user?.phone_number || "",
@@ -247,11 +337,37 @@ export default function ReportFraudPage() {
         throw new Error(res.error?.message || "Failed to create fraud case.");
       }
 
-      setCreatedCase(res.data);
+      const newCase = res.data;
+      setGenerationStatusLabel("Generating all 5 legal complaint pack documents...");
+
+      const targetLang = (user?.preferred_language as "en" | "te" | "hi") || "en";
+      const bundleRes = await generateCaseComplaints(newCase.id, targetLang, true, token);
+      if (!bundleRes.success || !bundleRes.data) {
+        throw new Error(bundleRes.error?.message || "Failed to generate the 5-document complaint pack.");
+      }
+
+      const requiredDocs = [
+        "HELPLINE_1930_SCRIPT",
+        "CYBERCRIME_PORTAL_DRAFT",
+        "BANK_FRAUD_COMPLAINT",
+        "BANK_FREEZE_REQUEST",
+        "SUPPORTING_EVIDENCE_SUMMARY",
+      ];
+      const missingDocs = requiredDocs.filter((k) => !bundleRes.data?.documents?.[k]);
+      if (missingDocs.length > 0) {
+        throw new Error(`Incomplete complaint pack generation (missing: ${missingDocs.join(", ")}).`);
+      }
+
+      const packMs = performance.now() - tPackStart;
+      const totalSec = Number(((extractionDurationMs + packMs) / 1000).toFixed(2));
+      setTotalPipelineSeconds(totalSec);
+      setGeneratedBundle(bundleRes.data);
+      setCreatedCase(newCase);
     } catch (err: any) {
-      setErrorMsg(err.message || "Failed to create fraud case. Please check connection.");
+      setSubmitErrorMsg(err.message || "Failed to create fraud case and complaint pack.");
     } finally {
       setIsSubmitting(false);
+      setGenerationStatusLabel("");
     }
   };
 
@@ -302,88 +418,191 @@ export default function ReportFraudPage() {
         </div>
       )}
 
-      {/* Case Created Success Card */}
-      {createdCase ? (
-        <Card className="border-[#DCE7F0] shadow-sm bg-white overflow-hidden">
-          <div className="bg-[#E1F1FB] p-6 border-b border-[#DCE7F0]">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#172F4D] flex items-center justify-center text-white">
-                <CheckCircle2 className="w-6 h-6 text-emerald-400" />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-[#172F4D]">
-                  {t("report.case_created_success", "Fraud Case Registered Successfully")}
-                </h3>
-                <p className="text-xs text-[#71849A]">
-                  {t("table.case_id", "Case Reference")}:{" "}
-                  <span className="font-semibold text-[#172F4D]">{createdCase.case_number}</span>
-                </p>
-              </div>
-            </div>
-          </div>
-          <CardContent className="p-6 space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0]">
-                <span className="text-[11px] font-medium text-[#71849A] uppercase tracking-wider block">
-                  {t("report.amount_label", "Amount Defrauded")}
-                </span>
-                <span className="text-base font-bold text-[#172F4D] mt-1 block">
-                  {formatCurrency(createdCase.amount_lost)}
-                </span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0]">
-                <span className="text-[11px] font-medium text-[#71849A] uppercase tracking-wider block">
-                  {t("report.extracted_utr", "12-Digit UTR")}
-                </span>
-                <span className="text-sm font-bold text-[#172F4D] mt-1 block font-mono">
-                  {createdCase.transaction_id_utr || t("common.pending", "Pending Bank Verify")}
-                </span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0]">
-                <span className="text-[11px] font-medium text-[#71849A] uppercase tracking-wider block">
-                  {t("report.extracted_vpa", "Beneficiary UPI VPA")}
-                </span>
-                <span className="text-sm font-semibold text-[#172F4D] mt-1 block truncate">
-                  {createdCase.beneficiary_upi_id || t("report.not_found", "Not Found")}
-                </span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0]">
-                <span className="text-[11px] font-medium text-[#71849A] uppercase tracking-wider block">
-                  {t("cases.evidence_items", "Evidence Files Attached")}
-                </span>
-                <span className="text-base font-bold text-[#172F4D] mt-1 block">
-                  {createdCase.evidence_count} file(s)
-                </span>
-              </div>
-            </div>
+      {/* Case Created & 5-Document Complaint Pack Ready Card */}
+      {createdCase && generatedBundle ? (
+        <div className="space-y-6 animate-fadeIn">
+          <GoldenHourTimer
+            caseNumber={createdCase.case_number}
+            incidentTimestampUtc={createdCase.incident_timestamp_utc}
+            incidentTimestampConfirmed={createdCase.incident_timestamp_confirmed}
+            onConfirmTimestamp={async (utcIso) => {
+              const upd = await confirmCaseDetails(
+                createdCase.id,
+                { incident_timestamp_utc: utcIso, incident_timestamp_confirmed: true },
+                token
+              );
+              if (!upd.success || !upd.data) {
+                throw new Error(upd.error?.message || "Failed to update incident timestamp.");
+              }
+              setCreatedCase(upd.data);
+            }}
+          />
 
-            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 shrink-0 text-amber-600 mt-0.5" />
-              <div>
+          <Card className="border-[#DCE7F0] shadow-sm bg-white overflow-hidden">
+            <div className="bg-[#E1F1FB] p-6 border-b border-[#DCE7F0]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-2xl bg-[#172F4D] flex items-center justify-center text-white">
+                    <CheckCircle2 className="w-6 h-6 text-emerald-400" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-bold text-[#172F4D]">
+                      {t("report.case_created_success", "Case Registered & All 5 Complaint Pack Documents Ready")}
+                    </h3>
+                    <p className="text-xs text-[#71849A]">
+                      {t("table.case_id", "Case Reference")}:{" "}
+                      <span className="font-semibold text-[#172F4D]">{createdCase.case_number}</span>
+                    </p>
+                  </div>
+                </div>
+                <Badge className="bg-emerald-100 text-emerald-900 border-emerald-300 font-mono text-xs px-3 py-1">
+                  Generated in {totalPipelineSeconds ?? generatedBundle.generation_duration_seconds?.toFixed(2) ?? "<1"}s (Target &lt; 60s)
+                </Badge>
+              </div>
+            </div>
+            <CardContent className="p-6 space-y-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+                <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0]">
+                  <span className="text-[11px] font-medium text-[#71849A] uppercase tracking-wider block">
+                    {t("report.amount_label", "Amount Defrauded")}
+                  </span>
+                  <span className="text-base font-bold text-[#172F4D] mt-1 block">
+                    {formatCurrency(createdCase.amount_lost)}
+                  </span>
+                </div>
+                <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0]">
+                  <span className="text-[11px] font-medium text-[#71849A] uppercase tracking-wider block">
+                    {t("report.extracted_utr", "12-Digit UTR")}
+                  </span>
+                  <span className="text-sm font-bold text-[#172F4D] mt-1 block font-mono">
+                    {createdCase.transaction_id_utr || "Not found in uploaded evidence"}
+                  </span>
+                </div>
+                <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0]">
+                  <span className="text-[11px] font-medium text-[#71849A] uppercase tracking-wider block">
+                    Date &amp; Time
+                  </span>
+                  <span className="text-xs font-semibold text-[#172F4D] mt-1 block font-mono">
+                    {createdCase.transaction_date || "Not found"} {createdCase.transaction_time ? `• ${createdCase.transaction_time}` : ""}
+                  </span>
+                </div>
+                <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0]">
+                  <span className="text-[11px] font-medium text-[#71849A] uppercase tracking-wider block">
+                    {t("report.extracted_vpa", "Payee UPI VPA")}
+                  </span>
+                  <span className="text-xs font-semibold text-[#172F4D] mt-1 block truncate font-mono">
+                    {createdCase.beneficiary_upi_id || "Not found in uploaded evidence"}
+                  </span>
+                </div>
+                <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0]">
+                  <span className="text-[11px] font-medium text-[#71849A] uppercase tracking-wider block">
+                    {t("cases.evidence_items", "Evidence Preserved")}
+                  </span>
+                  <span className="text-base font-bold text-[#172F4D] mt-1 block">
+                    {createdCase.evidence_count} file(s)
+                  </span>
+                </div>
+              </div>
+
+              {/* All 5 Documents Ready for Preview, Edit & PDF Download */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-sm font-bold text-[#172F4D]">
+                    Documents Ready (5/5 Complete Complaint Pack)
+                  </h4>
+                  <Link href={`/dashboard/cases/${createdCase.id}/complaints`} className="text-xs font-bold text-[#172F4D] hover:underline">
+                    Open Full Complaint Studio &rarr;
+                  </Link>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {Object.values(generatedBundle.documents).map((doc) => (
+                    <div key={doc.doc_type} className="p-4 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] flex flex-col justify-between gap-3">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[#172F4D]">{doc.title}</span>
+                          <Badge variant="success" className="text-[10px]">Ready</Badge>
+                        </div>
+                        <p className="text-[10px] text-[#71849A] font-mono mt-1">
+                          Generated: {formatDateTime(doc.generated_at)}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#DCE7F0]">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setPreviewDoc(doc)}
+                          className="text-xs bg-white border-[#DCE7F0] text-[#172F4D]"
+                        >
+                          <Eye className="w-3.5 h-3.5 mr-1" />
+                          Preview
+                        </Button>
+                        <a
+                          href={getComplaintPdfDownloadUrl(createdCase.id, doc.doc_type, generatedBundle.language, token)}
+                          target="_blank"
+                          rel="noreferrer"
+                          download
+                        >
+                          <Button type="button" size="sm" className="bg-[#172F4D] text-white hover:bg-[#1D3B60] text-xs">
+                            <Download className="w-3.5 h-3.5 mr-1" />
+                            Download PDF
+                          </Button>
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 shrink-0 text-amber-600 mt-0.5" />
                 <p className="font-semibold text-amber-900">
-                  {t("report.case_created_desc", "Your dispute has been logged. Emergency checklist and bank lien documents are ready.")}
+                  GoldenHour does not auto-submit complaints to authorities or banks. Please review, download, and submit directly via 1930, cybercrime.gov.in, and your bank.
                 </p>
               </div>
-            </div>
 
-            <div className="flex flex-col sm:flex-row gap-3 pt-2">
-              <Button
-                onClick={() => router.push("/dashboard/emergency")}
-                className="w-full sm:w-auto bg-[#172F4D] hover:bg-[#263F61] text-white font-semibold px-6 py-2.5 rounded-xl flex items-center justify-center gap-2 shadow-sm"
-              >
-                {t("report.go_to_tracking", "Open Emergency Response & Case Tracking")}
-                <ArrowRight className="w-4 h-4" />
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => router.push(`/dashboard/cases/${createdCase.id}`)}
-                className="w-full sm:w-auto border-[#DCE7F0] text-[#172F4D] hover:bg-[#F1F6FB] px-6 py-2.5 rounded-xl font-medium"
-              >
-                {t("report.view_case", "View Case Dossier")}
-              </Button>
+              <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                <Button
+                  onClick={() => router.push(`/dashboard/cases/${createdCase.id}`)}
+                  className="w-full sm:w-auto bg-[#172F4D] hover:bg-[#263F61] text-white font-semibold px-6 py-2.5 rounded-xl flex items-center justify-center gap-2 shadow-sm"
+                >
+                  Open Fraud Case Details &amp; Documents Ready
+                  <ArrowRight className="w-4 h-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => router.push("/dashboard/emergency")}
+                  className="w-full sm:w-auto border-[#DCE7F0] text-[#172F4D] hover:bg-[#F1F6FB] px-6 py-2.5 rounded-xl font-medium"
+                >
+                  Open Emergency &amp; Tracking Console
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {previewDoc && (
+            <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl max-w-2xl w-full border border-[#DCE7F0] shadow-xl overflow-hidden flex flex-col max-h-[85vh]">
+                <div className="p-4 border-b border-[#DCE7F0] bg-[#F1F6FB] flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-[#172F4D]">{previewDoc.title}</h3>
+                  <button onClick={() => setPreviewDoc(null)} className="p-1 text-slate-500 hover:text-slate-800">
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+                <div className="p-5 overflow-y-auto font-mono text-xs text-[#172F4D] whitespace-pre-wrap leading-relaxed">
+                  {previewDoc.content}
+                </div>
+                <div className="p-4 border-t border-[#DCE7F0] flex justify-end gap-2">
+                  <Link href={`/dashboard/cases/${createdCase.id}/complaints`}>
+                    <Button variant="outline" size="sm" className="text-xs">Edit in Studio</Button>
+                  </Link>
+                  <Button size="sm" onClick={() => setPreviewDoc(null)} className="bg-[#172F4D] text-white text-xs">Close</Button>
+                </div>
+              </div>
             </div>
-          </CardContent>
-        </Card>
+          )}
+        </div>
       ) : (
         <>
           {/* STEP 1: SCREENSHOT UPLOAD AS MAIN INPUT */}
@@ -559,8 +778,8 @@ export default function ReportFraudPage() {
                         </p>
                       </div>
                     </div>
-                    <span className="text-xs font-semibold text-[#172F4D] bg-white px-3 py-1 rounded-full border border-[#DCE7F0] shrink-0 self-start sm:self-auto shadow-2xs">
-                      {t("common.next", "Stage")} {Math.min(extractionStage || 1, 6)} / 6
+                    <span className="text-xs font-semibold text-[#172F4D] bg-white px-3 py-1 rounded-full border border-[#DCE7F0] shrink-0 self-start sm:self-auto shadow-2xs font-mono">
+                      {t("common.next", "Stage")} {Math.min(extractionStage || 1, 6)} / 6 • {(elapsedMs / 1000).toFixed(1)}s
                     </span>
                   </div>
 
@@ -811,21 +1030,122 @@ export default function ReportFraudPage() {
                       )}
                     </div>
 
-                    {/* Transaction Timestamp */}
+                    {/* Transaction Date & Time (Mandatory Fields 3 & 4) */}
                     <div className="p-4 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0]">
                       <span className="text-[11px] font-bold text-[#71849A] uppercase tracking-wider block">
-                        {t("report.extracted_datetime", "Transaction Date & Time")}
+                        Transaction Date &amp; Time
                       </span>
-                      <span className="text-xs font-semibold text-[#172F4D] mt-1.5 block">
-                        {intakeResult.transaction_date_time
-                          ? formatDateTime(intakeResult.transaction_date_time)
-                          : t("report.not_found", "Not found in evidence")}
-                      </span>
+                      <div className="text-xs font-semibold text-[#172F4D] mt-1.5 space-y-0.5 font-mono">
+                        <div>Date: {confirmedDate || "Not found in uploaded evidence"}</div>
+                        <div>Time: {confirmedTime || "Not found in uploaded evidence"}</div>
+                      </div>
                       {intakeResult.fields?.transaction_date_time?.source_screenshot && (
                         <span className="text-[10px] text-[#71849A] mt-1.5 block truncate">
                           Source: {intakeResult.fields.transaction_date_time.source_screenshot}
                         </span>
                       )}
+                    </div>
+                  </div>
+
+                  {/* Review, Correct & Confirm 5 Mandatory Extracted Fields + Golden Hour Timestamp */}
+                  <div className="p-4 rounded-xl bg-[#E1F1FB]/50 border border-[#BCE1F8] space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-bold text-[#172F4D] uppercase tracking-wider">
+                          Review &amp; Confirm Extracted Details (5 Mandatory Fields)
+                        </h4>
+                        <p className="text-[11px] text-[#71849A]">
+                          Pre-filled directly from your screenshot. Only edit if OCR missed or misread a value.
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setIsEditingExtracted((v) => !v)}
+                        className="text-xs bg-white border-[#DCE7F0] text-[#172F4D]"
+                      >
+                        <Edit3 className="w-3.5 h-3.5 mr-1" />
+                        {isEditingExtracted ? "Done Editing" : "Correct Extracted Fields"}
+                      </Button>
+                    </div>
+
+                    {isEditingExtracted && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 pt-1">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#172F4D] mb-1">UTR / Transaction ID</label>
+                          <input
+                            type="text"
+                            value={confirmedUtr}
+                            onChange={(e) => setConfirmedUtr(e.target.value)}
+                            placeholder="Not found in uploaded evidence"
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#DCE7F0] text-xs font-mono text-[#172F4D]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#172F4D] mb-1">Payee UPI ID / VPA</label>
+                          <input
+                            type="text"
+                            value={confirmedVpa}
+                            onChange={(e) => setConfirmedVpa(e.target.value)}
+                            placeholder="Not found in uploaded evidence"
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#DCE7F0] text-xs font-mono text-[#172F4D]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#172F4D] mb-1">Transaction Date</label>
+                          <input
+                            type="text"
+                            value={confirmedDate}
+                            onChange={(e) => setConfirmedDate(e.target.value)}
+                            placeholder="e.g. 18 Dec 2026"
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#DCE7F0] text-xs font-mono text-[#172F4D]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#172F4D] mb-1">Transaction Time</label>
+                          <input
+                            type="text"
+                            value={confirmedTime}
+                            onChange={(e) => setConfirmedTime(e.target.value)}
+                            placeholder="e.g. 05:30 PM"
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#DCE7F0] text-xs font-mono text-[#172F4D]"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center pt-1">
+                      <div>
+                        <label className="block text-[11px] font-bold text-[#172F4D] mb-1">
+                          Confirmed Incident Timestamp (Local Time for 60-Min Golden Hour Timer)
+                        </label>
+                        <input
+                          type="datetime-local"
+                          value={confirmedLocalTs}
+                          onChange={(e) => setConfirmedLocalTs(e.target.value)}
+                          className="w-full max-w-xs px-3 py-1.5 rounded-lg bg-white border border-[#DCE7F0] text-xs font-mono text-[#172F4D]"
+                        />
+                        {!confirmedLocalTs && (
+                          <p className="text-[11px] text-amber-800 font-medium mt-1">
+                            Timestamp unavailable in screenshot — confirm local date/time to start the Golden Hour timer.
+                          </p>
+                        )}
+                      </div>
+                      <label className="flex items-start gap-2.5 text-xs text-[#172F4D] cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={extractionConfirmed}
+                          onChange={(e) => {
+                            setExtractionConfirmed(e.target.checked);
+                            if (e.target.checked) setSubmitErrorMsg(null);
+                          }}
+                          className="mt-0.5 rounded border-[#DCE7F0] text-[#172F4D]"
+                        />
+                        <span className="font-medium">
+                          I have reviewed and confirm the extracted transaction details above.
+                        </span>
+                      </label>
                     </div>
                   </div>
 
@@ -1025,28 +1345,79 @@ export default function ReportFraudPage() {
                 </CardContent>
               </Card>
 
-              {/* STEP 4: CONFIRMATION & CASE CREATION BUTTON */}
-              <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div className="text-xs text-[#71849A]">
-                  Clicking below locks evidence into the immutable case vault and activates the emergency response checklist.
-                </div>
-                <Button
-                  onClick={handleSubmitCase}
-                  disabled={isSubmitting}
-                  className="w-full sm:w-auto bg-[#172F4D] hover:bg-[#263F61] text-white font-bold px-8 py-3 rounded-xl flex items-center justify-center gap-2.5 shadow-sm transition-all"
+              {/* STEP 4: CONFIRMATION & AUTOMATIC 5-DOCUMENT COMPLAINT PACK GENERATION */}
+              <div className="space-y-4">
+                <label
+                  className={`flex items-start gap-2.5 p-4 rounded-xl border text-xs cursor-pointer select-none transition-colors ${
+                    extractionConfirmed
+                      ? "bg-emerald-50/70 border-emerald-300 text-[#172F4D]"
+                      : submitErrorMsg && !extractionConfirmed
+                      ? "bg-red-50 border-red-300 text-red-900"
+                      : "bg-[#E1F1FB]/50 border-[#BCE1F8] text-[#172F4D]"
+                  }`}
                 >
-                  {isSubmitting ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      {t("report.submitting_button", "Registering Case...")}
-                    </>
-                  ) : (
-                    <>
-                      <ShieldAlert className="w-5 h-5 text-amber-300" />
-                      {t("report.submit_button", "Create Fraud Case & Begin Emergency Defense")}
-                    </>
-                  )}
-                </Button>
+                  <input
+                    type="checkbox"
+                    checked={extractionConfirmed}
+                    onChange={(e) => {
+                      setExtractionConfirmed(e.target.checked);
+                      if (e.target.checked) setSubmitErrorMsg(null);
+                    }}
+                    className="mt-0.5 rounded border-[#DCE7F0] text-[#172F4D]"
+                  />
+                  <span className="font-medium leading-relaxed">
+                    I have reviewed and confirm the extracted transaction details
+                    {confirmedLocalTs
+                      ? ` and local incident time (${confirmedLocalTs.replace("T", " ")})`
+                      : ""}{" "}
+                    to lock preserved evidence and generate the 5-document complaint pack.
+                  </span>
+                </label>
+
+                {submitErrorMsg && (
+                  <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
+                    <span className="font-semibold">{submitErrorMsg}</span>
+                  </div>
+                )}
+
+                {isSubmitting && (
+                  <div className="p-4 rounded-xl bg-[#E1F1FB] border border-[#BCE1F8] flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <RefreshCw className="w-4 h-4 text-[#172F4D] animate-spin shrink-0" />
+                      <span className="text-xs font-bold text-[#172F4D]">
+                        {generationStatusLabel || "Generating complete 5-document complaint pack..."}
+                      </span>
+                    </div>
+                    <span className="text-xs font-mono font-bold text-[#172F4D] bg-white px-2.5 py-1 rounded-full border border-[#DCE7F0]">
+                      Elapsed: {(elapsedMs / 1000).toFixed(1)}s
+                    </span>
+                  </div>
+                )}
+
+                <div className="pt-1 flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <div className="text-xs text-[#71849A]">
+                    Confirms extracted details, locks preserved screenshots, and generates all 5 complaint documents (target &lt; 60s).
+                  </div>
+                  <Button
+                    type="button"
+                    onClick={handleSubmitCase}
+                    disabled={isSubmitting}
+                    className="w-full sm:w-auto bg-[#172F4D] hover:bg-[#263F61] text-white font-bold px-8 py-3 rounded-xl flex items-center justify-center gap-2.5 shadow-sm transition-all"
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        Generating 5-Doc Pack ({(elapsedMs / 1000).toFixed(1)}s)...
+                      </>
+                    ) : (
+                      <>
+                        <ShieldAlert className="w-5 h-5 text-amber-300" />
+                        Confirm &amp; Generate Complete Complaint Pack
+                      </>
+                    )}
+                  </Button>
+                </div>
               </div>
             </div>
           )}

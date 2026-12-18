@@ -165,7 +165,7 @@ class ClaudeService:
         # 2. Transaction Amount
         amount = None
         amt_match = re.search(
-            r"(?:Amount\s*[:\-]?\s*₹?|₹|Rs\.?|INR|Paid\s*[:\-]?\s*₹?)\s*[:\-]?\s*([0-9,]+(?:\.[0-9]{2})?)",
+            r"(?:Amount\s*[:\-]?\s*₹?|₹|Rs\.?|INR|Paid\s*[:\-]?\s*₹?)\s*[:\-]?\s*([0-9,]+(?:\.[0-9]{1,2})?)",
             sanitized_text,
             re.IGNORECASE
         )
@@ -175,13 +175,21 @@ class ClaudeService:
             except ValueError:
                 amount = None
         else:
-            # Look for currency decimal amounts e.g. 24,500.00
-            dec_matches = re.findall(r"\b([0-9]{2,6}\.[0-9]{2})\b", sanitized_text)
+            # Look for currency decimal amounts e.g. 24,500.00 or 12,750.50
+            dec_matches = re.findall(r"\b([0-9]{1,3}(?:,[0-9]{2,3})*\.[0-9]{2}|[0-9]{2,7}\.[0-9]{2})\b", sanitized_text)
             if dec_matches:
                 try:
                     amount = float(dec_matches[0].replace(",", ""))
                 except ValueError:
                     amount = None
+            else:
+                # Look for comma-formatted currency integers (e.g. 18,500 or 1,25,000 when OCR omits ₹)
+                comma_matches = re.findall(r"\b([1-9][0-9]{0,2}(?:,[0-9]{2,3})+)\b", sanitized_text)
+                if comma_matches:
+                    try:
+                        amount = float(comma_matches[0].replace(",", ""))
+                    except ValueError:
+                        amount = None
 
         # 3. VPAs (UPI IDs) - strict regex with '@'
         vpas = re.findall(r"\b([a-zA-Z0-9.\-_]{2,64}@[a-zA-Z]{2,32})\b", sanitized_text)
@@ -192,17 +200,28 @@ class ClaudeService:
         for v in vpas:
             idx = sanitized_text.find(v)
             context_before = sanitized_text[max(0, idx - 60):idx].lower()
-            if any(k in context_before for k in ["debited from", "from", "sender", "victim"]):
+            if any(k in context_before for k in ["debited from", "from:", "from ", "sender", "victim"]):
                 if not sender_vpa:
                     sender_vpa = v
-            elif any(k in context_before for k in ["paid to", "to", "beneficiary", "transfer to"]):
+            elif any(k in context_before for k in ["paid to", "to:", "to ", "beneficiary", "payee", "transfer to"]):
                 if not beneficiary_vpa:
                     beneficiary_vpa = v
 
+        # Handle single-VPA documents where the only VPA is clearly a sender (e.g. Bank Transfer with Sender UPI ID)
+        text_lower_vpa = sanitized_text.lower()
         if not beneficiary_vpa and vpas:
-            beneficiary_vpa = vpas[0]
-        if not sender_vpa and len(vpas) > 1 and vpas[1] != beneficiary_vpa:
-            sender_vpa = vpas[1]
+            non_sender_vpas = [v for v in vpas if v != sender_vpa]
+            if non_sender_vpas:
+                if len(vpas) == 1 and "sender upi" in text_lower_vpa and not any(
+                    lbl in text_lower_vpa for lbl in ["beneficiary upi", "payee upi", "upi id:"]
+                ):
+                    sender_vpa = vpas[0]
+                else:
+                    beneficiary_vpa = non_sender_vpas[0]
+        if not sender_vpa and len(vpas) > 1:
+            non_ben_vpas = [v for v in vpas if v != beneficiary_vpa]
+            if non_ben_vpas:
+                sender_vpa = non_ben_vpas[0]
 
         # 4. Beneficiary Name
         beneficiary_name = None
@@ -340,6 +359,8 @@ class ClaudeService:
                 "transaction_id_utr": utr,
                 "amount": amount,
                 "timestamp": timestamp_str,
+                "transaction_date": date_str,
+                "transaction_time": time_str,
                 "sender_upi_id": sender_vpa,
                 "beneficiary_upi_id": beneficiary_vpa,
                 "beneficiary_name": beneficiary_name,
@@ -429,6 +450,10 @@ class ClaudeService:
         best_fraudster_phone = None
         best_amount = None
         best_timestamp = None
+        best_date = None
+        best_time = None
+        best_sender_upi = None
+        best_beneficiary_name = None
         detected_category = "UNAUTHORIZED_UPI_DEBIT"
         detected_app = "UPI"
         detected_bank = None
@@ -448,8 +473,11 @@ class ClaudeService:
             item_utr = tx.get("transaction_id_utr")
             item_amount = tx.get("amount")
             item_time = tx.get("timestamp")
+            item_date = tx.get("transaction_date")
+            item_clock_time = tx.get("transaction_time")
             item_sender_vpa = tx.get("sender_upi_id")
             item_ben_vpa = tx.get("beneficiary_upi_id")
+            item_ben_name = tx.get("beneficiary_name")
             item_app = tx.get("app_used")
             item_bank = tx.get("beneficiary_bank")
 
@@ -489,6 +517,14 @@ class ClaudeService:
                 best_fraudster_phone = item_phone
             if item_time and not best_timestamp:
                 best_timestamp = item_time
+            if item_date and not best_date:
+                best_date = item_date
+            if item_clock_time and not best_time:
+                best_time = item_clock_time
+            if item_sender_vpa and not best_sender_upi:
+                best_sender_upi = item_sender_vpa
+            if item_ben_name and not best_beneficiary_name:
+                best_beneficiary_name = item_ben_name
             if item_app and item_app != "UPI":
                 detected_app = item_app
             if item_bank and not detected_bank:
@@ -683,6 +719,20 @@ class ClaudeService:
             "status": "Extracted" if best_timestamp else "Needs Review",
             "verification_note": "Extracted from screenshot header" if best_timestamp else "Not found in uploaded evidence"
         }
+        fields["transaction_date"] = {
+            "value": best_date,
+            "source_screenshot": time_source,
+            "confidence": 0.90 if best_date else 0.0,
+            "status": "Extracted" if best_date else "Needs Review",
+            "verification_note": "Extracted transaction date" if best_date else "Not found in uploaded evidence"
+        }
+        fields["transaction_time"] = {
+            "value": best_time,
+            "source_screenshot": time_source,
+            "confidence": 0.90 if best_time else 0.0,
+            "status": "Extracted" if best_time else "Needs Review",
+            "verification_note": "Extracted transaction time" if best_time else "Not found in uploaded evidence"
+        }
         fields["app_used"] = {
             "value": detected_app,
             "source_screenshot": app_source,
@@ -713,12 +763,16 @@ class ClaudeService:
             "scam_category": detected_category,
             "incident_description": incident_description,
             "transaction_date_time": best_timestamp,
+            "transaction_date": best_date,
+            "transaction_time": best_time,
             "transaction_id_utr": best_utr,
             "beneficiary_upi_id": best_beneficiary_upi,
             "fraudster_phone": best_fraudster_phone,
             "suggested_amount": best_amount,
             "app_used": detected_app,
             "beneficiary_bank": detected_bank,
+            "sender_upi_id": best_sender_upi,
+            "beneficiary_name": best_beneficiary_name,
             "missing_fields": missing,
             "conflict_warnings": conflict_warnings,
             "quality_warnings": quality_warnings,

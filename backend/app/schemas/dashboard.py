@@ -26,6 +26,12 @@ class FraudCaseSummary(BaseModel):
     amount_lost: float
     beneficiary_upi_id: Optional[str] = None
     beneficiary_bank: Optional[str] = None
+    transaction_date: Optional[str] = None
+    transaction_time: Optional[str] = None
+    incident_timestamp_utc: Optional[str] = None
+    incident_timestamp_confirmed: bool = False
+    extraction_confirmed: bool = False
+    app_used: Optional[str] = None
     status: CaseStatus
     created_at: datetime
     updated_at: datetime
@@ -40,6 +46,10 @@ class FraudCaseDetail(FraudCaseSummary):
     contact_phone: Optional[str] = None
     contact_email: Optional[str] = None
     fraudster_phone: Optional[str] = None
+    sender_upi_id: Optional[str] = None
+    beneficiary_name: Optional[str] = None
+    complaint_pack_generation_ms: Optional[float] = None
+    complaint_pack_generated_at: Optional[str] = None
     evidence_items: List[EvidenceItem] = Field(default_factory=list)
 
 
@@ -57,13 +67,33 @@ class CreateCaseRequest(BaseModel):
     fraud_category: str
     fraud_description: str = Field(..., min_length=10, max_length=3000)
     incident_date: Optional[str] = None
+    transaction_date: Optional[str] = None
+    transaction_time: Optional[str] = None
+    incident_timestamp_utc: Optional[str] = None
+    incident_timestamp_confirmed: bool = False
+    extraction_confirmed: bool = False
     amount_lost: float = Field(default=0.0, ge=0.0)
     transaction_id_utr: Optional[str] = None
     beneficiary_upi_id: Optional[str] = None
     beneficiary_bank: Optional[str] = None
+    beneficiary_name: Optional[str] = None
+    sender_upi_id: Optional[str] = None
+    app_used: Optional[str] = None
     fraudster_phone: Optional[str] = None
     preferred_language: str = "en"
     contact_phone: Optional[str] = None
     contact_email: Optional[str] = None
     evidence_ids: Optional[List[str]] = Field(default_factory=list)
+
+
+class ConfirmCaseDetailsRequest(BaseModel):
+    transaction_id_utr: Optional[str] = None
+    amount_lost: Optional[float] = Field(default=None, ge=0.0)
+    transaction_date: Optional[str] = None
+    transaction_time: Optional[str] = None
+    beneficiary_upi_id: Optional[str] = None
+    beneficiary_bank: Optional[str] = None
+    incident_timestamp_utc: Optional[str] = None
+    incident_timestamp_confirmed: Optional[bool] = None
+    extraction_confirmed: Optional[bool] = None
 

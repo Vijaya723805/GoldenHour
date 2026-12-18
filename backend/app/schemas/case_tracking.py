@@ -94,6 +94,8 @@ class ReadyDocumentItem(BaseModel):
     view_url: str
     is_ready: bool = True
     recommended_stage: str = "WITHIN_10_MINUTES"
+    status: str = "Ready"
+    generated_at: Optional[datetime] = None
 
 
 class FollowUpInfo(BaseModel):
@@ -123,6 +125,12 @@ class CaseTrackingDetail(BaseModel):
     created_at: datetime
     updated_at: datetime
     golden_hour_active: bool = False
+    incident_timestamp_utc: Optional[str] = None
+    incident_timestamp_confirmed: bool = False
+    transaction_date: Optional[str] = None
+    transaction_time: Optional[str] = None
+    complaint_pack_generation_ms: Optional[float] = None
+    complaint_pack_generated_at: Optional[str] = None
     
     # Official Reference Numbers added manually by citizen
     ncrp_acknowledgement_token: Optional[str] = None
@@ -154,6 +162,12 @@ class EmergencyDashboardData(BaseModel):
     complaint_status_updated_at: Optional[datetime] = None
     case_created_at: datetime
     golden_hour_active: bool
+    incident_timestamp_utc: Optional[str] = None
+    incident_timestamp_confirmed: bool = False
+    transaction_date: Optional[str] = None
+    transaction_time: Optional[str] = None
+    complaint_pack_generation_ms: Optional[float] = None
+    complaint_pack_generated_at: Optional[str] = None
     amount_lost: float
     transaction_id_utr: Optional[str] = None
     beneficiary_upi_id: Optional[str] = None
