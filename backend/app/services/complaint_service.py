@@ -1,5 +1,8 @@
 import os
+import json
+import time
 import uuid
+from pathlib import Path
 from datetime import datetime
 from typing import Dict, Any, List, Optional
 
@@ -12,15 +15,60 @@ from app.schemas.complaint import (
     UpdateComplaintDraftPayload
 )
 from app.services.verification_service import verification_service
+from app.services.extraction_service import extraction_service
 from app.services.dashboard_service import dashboard_service
 from app.services.auth_service import auth_service
 from app.schemas.auth import UserProfile
+
+COMPLAINTS_STORE_FILE = Path(__file__).resolve().parent.parent.parent / "uploads" / "complaints_store.json"
+NOT_FOUND_LABEL = "Not found in uploaded evidence"
 
 
 class ComplaintService:
     def __init__(self):
         # In-memory store for generated bundles: keyed by f"{case_id}_{language}_{user_id}"
         self._bundles: Dict[str, CaseComplaintBundle] = {}
+        self._load_from_disk()
+
+    def _save_to_disk(self):
+        try:
+            COMPLAINTS_STORE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            data = {}
+            for bkey, bundle in self._bundles.items():
+                data[bkey] = bundle.model_dump() if hasattr(bundle, "model_dump") else bundle.dict()
+            with open(COMPLAINTS_STORE_FILE, "w", encoding="utf-8") as f:
+                json.dump(data, f, default=str, indent=2)
+        except Exception as e:
+            print(f"[ComplaintService] Could not persist complaint bundles: {e}")
+
+    def _load_from_disk(self):
+        try:
+            if COMPLAINTS_STORE_FILE.exists():
+                with open(COMPLAINTS_STORE_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                for bkey, bdata in data.items():
+                    for dt_f in ["created_at", "updated_at", "citizen_approval_timestamp"]:
+                        if isinstance(bdata.get(dt_f), str):
+                            bdata[dt_f] = datetime.fromisoformat(bdata[dt_f])
+                    for dkey, doc in bdata.get("documents", {}).items():
+                        for dt_f in ["generated_at", "updated_at"]:
+                            if isinstance(doc.get(dt_f), str):
+                                doc[dt_f] = datetime.fromisoformat(doc[dt_f])
+                    self._bundles[bkey] = CaseComplaintBundle(**bdata)
+        except Exception as e:
+            print(f"[ComplaintService] Could not load persisted complaint bundles: {e}")
+
+    def get_existing_bundle(self, case_id: str, language: Optional[DocumentLanguage] = None) -> Optional[CaseComplaintBundle]:
+        """Returns any already-generated bundle for the case without triggering generation."""
+        if language:
+            prefix = f"{case_id}_{language.value}_"
+            for k, b in self._bundles.items():
+                if k.startswith(prefix):
+                    return b
+        for b in self._bundles.values():
+            if b.case_id == case_id:
+                return b
+        return None
 
     def get_or_generate_bundle(
         self,
@@ -29,38 +77,51 @@ class ComplaintService:
         force_regenerate: bool = False,
         user: Optional[UserProfile] = None
     ) -> CaseComplaintBundle:
-        """Retrieves or generates all 4 complaint documents from verified case data."""
+        """Retrieves or generates all 5 complaint documents from verified case data."""
         user_key = user.id if user else "default"
         bundle_key = f"{case_id}_{language.value}_{user_key}"
 
         if not force_regenerate and bundle_key in self._bundles:
-            return self._bundles[bundle_key]
+            existing = self._bundles[bundle_key]
+            # Ensure legacy 4-doc cached bundles are upgraded to 5 docs automatically
+            if len(existing.documents) >= 5 and ComplaintDocType.SUPPORTING_EVIDENCE_SUMMARY.value in existing.documents:
+                return existing
+
+        t_start = time.perf_counter()
 
         # Fetch verified case parameters with dynamic user identity resolution
         case_data, verified_fields, missing_fields, overall_score = self._extract_case_parameters(case_id, user)
 
-        # Generate each of the 4 documents in the requested language
+        # Generate all 5 required documents in the requested language
         docs: Dict[str, GeneratedDocument] = {}
 
-        # 1. Bank Fraud Complaint
-        docs[ComplaintDocType.BANK_FRAUD_COMPLAINT.value] = self._generate_bank_complaint(
-            case_data, verified_fields, missing_fields, language
-        )
-
-        # 2. Bank Account Freeze Request Draft
-        docs[ComplaintDocType.BANK_FREEZE_REQUEST.value] = self._generate_freeze_request(
-            case_data, verified_fields, missing_fields, language
-        )
-
-        # 3. 1930 Helpline Call Script
+        # A. 1930 Helpline Call Script
         docs[ComplaintDocType.HELPLINE_1930_SCRIPT.value] = self._generate_helpline_script(
             case_data, verified_fields, missing_fields, language
         )
 
-        # 4. Cybercrime Portal Complaint Draft
+        # B. Cybercrime Portal Complaint Draft
         docs[ComplaintDocType.CYBERCRIME_PORTAL_DRAFT.value] = self._generate_portal_dossier(
             case_data, verified_fields, missing_fields, language
         )
+
+        # C. Bank Fraud Complaint Letter
+        docs[ComplaintDocType.BANK_FRAUD_COMPLAINT.value] = self._generate_bank_complaint(
+            case_data, verified_fields, missing_fields, language
+        )
+
+        # D. Bank Account Freeze Request Draft
+        docs[ComplaintDocType.BANK_FREEZE_REQUEST.value] = self._generate_freeze_request(
+            case_data, verified_fields, missing_fields, language
+        )
+
+        # E. Supporting Evidence Summary
+        docs[ComplaintDocType.SUPPORTING_EVIDENCE_SUMMARY.value] = self._generate_supporting_evidence_summary(
+            case_data, verified_fields, missing_fields, language
+        )
+
+        elapsed_ms = round((time.perf_counter() - t_start) * 1000, 2)
+        elapsed_s = round(elapsed_ms / 1000.0, 3)
 
         now = datetime.now()
         bundle = CaseComplaintBundle(
@@ -72,11 +133,15 @@ class ComplaintService:
             overall_verified_score=overall_score,
             citizen_approved=False,
             citizen_approval_timestamp=None,
+            generation_duration_ms=elapsed_ms,
+            generation_duration_seconds=elapsed_s,
             created_at=now,
             updated_at=now
         )
 
         self._bundles[bundle_key] = bundle
+        self._save_to_disk()
+        dashboard_service.record_complaint_pack_generation(case_id, elapsed_ms, now.isoformat())
         return bundle
 
     def update_document(
@@ -100,12 +165,14 @@ class ComplaintService:
         doc.updated_at = datetime.now()
         bundle.updated_at = datetime.now()
 
+        self._save_to_disk()
         return doc
 
     def _extract_case_parameters(self, case_id: str, current_user: Optional[UserProfile] = None):
-        """Pulls verified fields from verification report and dashboard case detail."""
+        """Pulls verified fields from case metadata, verification report, and extractions without inventing missing data."""
         rep = verification_service.get_or_create_report(case_id)
         case = dashboard_service._cases.get(case_id)
+        case_extractions = extraction_service.get_case_extractions(case_id)
 
         case_number = rep.case_number if rep else (case.case_number if case else f"GH-{case_id}")
         overall_score = rep.overall_score if rep else 80.0
@@ -114,19 +181,53 @@ class ComplaintService:
         verified: Dict[str, Any] = {}
         if rep and rep.verified_fields:
             for f in rep.verified_fields:
-                verified[f.field_key] = f.value
+                if f.value is not None and str(f.value).strip():
+                    verified[f.field_key] = f.value
 
-        # Fallbacks to case metadata
-        if "transaction_id_utr" not in verified and case and case.transaction_id_utr:
-            verified["transaction_id_utr"] = case.transaction_id_utr
-        if "amount" not in verified and case and case.amount_lost:
-            verified["amount"] = case.amount_lost
-        if "beneficiary_upi_id" not in verified and case and case.beneficiary_upi_id:
-            verified["beneficiary_upi_id"] = case.beneficiary_upi_id
-        if "beneficiary_bank" not in verified and case and case.beneficiary_bank:
-            verified["beneficiary_bank"] = case.beneficiary_bank
+        # Pull extracted fields (including transaction_time, app_used, sender_upi_id) from saved extractions
+        for ext in case_extractions:
+            tx = ext.transaction_info
+            if "transaction_id_utr" not in verified and tx.transaction_id_utr.value:
+                verified["transaction_id_utr"] = tx.transaction_id_utr.value
+            if "amount" not in verified and tx.amount.value is not None:
+                verified["amount"] = tx.amount.value
+            if "transaction_date" not in verified and tx.transaction_date.value:
+                verified["transaction_date"] = tx.transaction_date.value
+            if "transaction_time" not in verified and tx.transaction_time.value:
+                verified["transaction_time"] = tx.transaction_time.value
+            if "beneficiary_upi_id" not in verified and tx.beneficiary_upi_id.value:
+                verified["beneficiary_upi_id"] = tx.beneficiary_upi_id.value
+            if "beneficiary_bank" not in verified and tx.beneficiary_bank.value:
+                verified["beneficiary_bank"] = tx.beneficiary_bank.value
+            if "beneficiary_name" not in verified and tx.beneficiary_name.value:
+                verified["beneficiary_name"] = tx.beneficiary_name.value
+            if "sender_upi_id" not in verified and tx.sender_upi_id.value:
+                verified["sender_upi_id"] = tx.sender_upi_id.value
+            if "app_used" not in verified and tx.app_used.value:
+                verified["app_used"] = tx.app_used.value
 
-        # Resolve victim profile dynamically:
+        # Case metadata takes precedence when user confirmed/entered values
+        if case:
+            if case.transaction_id_utr:
+                verified["transaction_id_utr"] = case.transaction_id_utr
+            if case.amount_lost and case.amount_lost > 0:
+                verified["amount"] = case.amount_lost
+            if case.beneficiary_upi_id:
+                verified["beneficiary_upi_id"] = case.beneficiary_upi_id
+            if case.beneficiary_bank:
+                verified["beneficiary_bank"] = case.beneficiary_bank
+            if getattr(case, "transaction_date", None):
+                verified["transaction_date"] = case.transaction_date
+            if getattr(case, "transaction_time", None):
+                verified["transaction_time"] = case.transaction_time
+            if getattr(case, "app_used", None):
+                verified["app_used"] = case.app_used
+            if getattr(case, "sender_upi_id", None):
+                verified["sender_upi_id"] = case.sender_upi_id
+            if getattr(case, "beneficiary_name", None):
+                verified["beneficiary_name"] = case.beneficiary_name
+
+        # Resolve victim profile dynamically from authenticated user or case owner
         victim_profile = current_user
         if not victim_profile and case and case.contact_email:
             victim_profile = auth_service.get_user_by_email(case.contact_email)
@@ -136,45 +237,80 @@ class ComplaintService:
             victim_profile = auth_service.get_primary_user()
 
         victim_name = victim_profile.full_name if victim_profile and victim_profile.full_name else "Citizen Complainant"
-        victim_phone = (case.contact_phone if case and case.contact_phone else None) or (victim_profile.phone_number if victim_profile else None) or "+91 98765 43210"
-        victim_email = (case.contact_email if case and case.contact_email else None) or (victim_profile.email if victim_profile else None) or "victim.demo@goldenhour.in"
-        victim_bank = (victim_profile.bank_name if victim_profile and victim_profile.bank_name else None) or verified.get("sender_bank") or "State Bank of India (SBI)"
+        victim_phone = (case.contact_phone if case and case.contact_phone else None) or (victim_profile.phone_number if victim_profile else None) or "Not provided"
+        victim_email = (case.contact_email if case and case.contact_email else None) or (victim_profile.email if victim_profile else None) or "Not provided"
+        victim_bank = (victim_profile.bank_name if victim_profile and victim_profile.bank_name else None) or verified.get("sender_bank") or "Issuing Bank (Not specified)"
 
-        # Missing fields detection
+        # Missing fields detection (never invent missing fields)
         missing: List[str] = []
         if not verified.get("transaction_id_utr"):
-            missing.append("12-Digit UTR Number")
+            missing.append("12-Digit UTR / Transaction ID")
         if not verified.get("amount"):
-            missing.append("Disputed Fraud Amount")
+            missing.append("Transaction Amount")
+        if not verified.get("transaction_date"):
+            missing.append("Transaction Date")
+        if not verified.get("transaction_time"):
+            missing.append("Transaction Time")
         if not verified.get("beneficiary_upi_id"):
-            missing.append("Beneficiary UPI ID (VPA)")
-        if not verified.get("beneficiary_bank"):
-            missing.append("Beneficiary Bank Name")
-        if not verified.get("beneficiary_account"):
-            missing.append("Unmasked Beneficiary Bank Account Number")
+            missing.append("Payee UPI ID (VPA)")
 
-        # Evidence files
-        evidence_items = []
+        # Evidence files & detailed metadata (preserve actual uploaded evidence; never invent fake filenames)
+        evidence_items: List[str] = []
+        evidence_records: List[Dict[str, Any]] = []
         if case and case.evidence_items:
-            evidence_items = [e.file_name for e in case.evidence_items]
+            for e in case.evidence_items:
+                evidence_items.append(e.file_name)
+                cat_val = e.category.value if hasattr(e.category, "value") else str(e.category)
+                evidence_records.append({
+                    "evidence_id": e.id,
+                    "file_name": e.file_name,
+                    "category": cat_val,
+                    "description": e.description or f"{cat_val.replace('_', ' ')} uploaded to private vault",
+                    "uploaded_at": e.created_at.strftime("%d %b %Y, %I:%M %p") if e.created_at else NOT_FOUND_LABEL,
+                    "size_kb": round((e.file_size_bytes or 0) / 1024.0, 1),
+                })
         elif rep and rep.verified_fields:
             for f in rep.verified_fields:
-                evidence_items.extend(f.source_file_names)
-            evidence_items = list(set(evidence_items))
+                for fn in f.source_file_names:
+                    if fn not in evidence_items and fn != "Citizen Verified Override":
+                        evidence_items.append(fn)
+                        evidence_records.append({
+                            "evidence_id": "verified_ref",
+                            "file_name": fn,
+                            "category": "EVIDENCE",
+                            "description": f"Source evidence for {f.label}",
+                            "uploaded_at": "Attached to case",
+                            "size_kb": 0.0,
+                        })
+
+        tx_date = verified.get("transaction_date") or NOT_FOUND_LABEL
+        tx_time = verified.get("transaction_time") or NOT_FOUND_LABEL
+        if tx_date != NOT_FOUND_LABEL and tx_time != NOT_FOUND_LABEL:
+            tx_datetime_display = f"{tx_date}, {tx_time}"
+        elif tx_date != NOT_FOUND_LABEL:
+            tx_datetime_display = tx_date
+        elif tx_time != NOT_FOUND_LABEL:
+            tx_datetime_display = tx_time
+        else:
+            tx_datetime_display = NOT_FOUND_LABEL
 
         case_data = {
             "case_id": case_id,
             "case_number": case_number,
+            "title": case.title if case else f"UPI Fraud Case {case_number}",
+            "fraud_category": case.fraud_category if case else "UNAUTHORIZED_UPI_DEBIT",
             "victim_name": victim_name,
             "victim_phone": victim_phone,
             "victim_email": victim_email,
             "victim_bank": victim_bank,
-            "incident_date": verified.get("transaction_date") or (case.incident_date if case and case.incident_date else None) or datetime.now().strftime("%Y-%m-%d"),
-            "incident_description": case.fraud_description if case else (
-                "Received an urgent SMS claiming immediate power disconnection. "
-                "Clicked malicious APK payment gateway link which debited unauthorized funds via UPI."
-            ),
-            "evidence_list": evidence_items or ["phonepe_payment_receipt_24500.png", "electricity_threat_sms.png"]
+            "incident_date": tx_date,
+            "incident_time": tx_time,
+            "incident_datetime_display": tx_datetime_display,
+            "incident_timestamp_utc": getattr(case, "incident_timestamp_utc", None) if case else None,
+            "fraudster_phone": getattr(case, "fraudster_phone", None) if case else None,
+            "incident_description": (case.fraud_description if case and case.fraud_description else "Unauthorized UPI debit reported by complainant."),
+            "evidence_list": evidence_items if evidence_items else [NOT_FOUND_LABEL],
+            "evidence_records": evidence_records,
         }
 
         return case_data, verified, missing, overall_score
@@ -189,12 +325,14 @@ class ComplaintService:
         missing: List[str],
         lang: DocumentLanguage
     ) -> GeneratedDocument:
-        utr = verified.get("transaction_id_utr", "[UTR PENDING]")
-        amount = verified.get("amount", 0.0)
-        amount_fmt = f"INR {amount:,.2f}" if amount else "[AMOUNT PENDING]"
-        vpa = verified.get("beneficiary_upi_id", "[BENEFICIARY VPA PENDING]")
-        ben_bank = verified.get("beneficiary_bank", "Beneficiary Bank")
-        date_str = case_data.get("incident_date", datetime.now().strftime("%Y-%m-%d"))
+        utr = verified.get("transaction_id_utr") or NOT_FOUND_LABEL
+        amount = verified.get("amount") or 0.0
+        amount_fmt = f"INR {amount:,.2f}" if amount else NOT_FOUND_LABEL
+        vpa = verified.get("beneficiary_upi_id") or NOT_FOUND_LABEL
+        ben_bank = verified.get("beneficiary_bank") or NOT_FOUND_LABEL
+        date_str = case_data.get("incident_date") or NOT_FOUND_LABEL
+        time_str = case_data.get("incident_time") or NOT_FOUND_LABEL
+        datetime_str = case_data.get("incident_datetime_display") or NOT_FOUND_LABEL
 
         if lang == DocumentLanguage.TE:
             title = "బ్యాంక్ మోసం అధికారిక వివాద ఫిర్యాదు పత్రం (Bank Fraud Dispute Letter)"
@@ -281,6 +419,8 @@ class ComplaintService:
                 f"TRANSACTION SPECIFICS:\n"
                 f"• 12-Digit UPI Transaction ID / UTR: {utr}\n"
                 f"• Disputed Fraud Amount: {amount_fmt}\n"
+                f"• Transaction Date: {date_str}\n"
+                f"• Transaction Time: {time_str}\n"
                 f"• Beneficiary / Receiving UPI VPA: {vpa}\n"
                 f"• Beneficiary Bank: {ben_bank}\n"
                 f"• Remitter Bank: {case_data['victim_bank']}\n\n"
@@ -315,7 +455,8 @@ class ComplaintService:
                 "amount": amount,
                 "beneficiary_upi_id": vpa,
                 "beneficiary_bank": ben_bank,
-                "incident_date": date_str
+                "incident_date": date_str,
+                "incident_time": time_str
             },
             missing_fields=missing,
             action_items=actions,
@@ -332,13 +473,15 @@ class ComplaintService:
         missing: List[str],
         lang: DocumentLanguage
     ) -> GeneratedDocument:
-        utr = verified.get("transaction_id_utr", "[UTR PENDING]")
-        amount = verified.get("amount", 0.0)
-        amount_fmt = f"INR {amount:,.2f}" if amount else "[AMOUNT PENDING]"
-        vpa = verified.get("beneficiary_upi_id", "[BENEFICIARY VPA PENDING]")
-        ben_bank = verified.get("beneficiary_bank", "Beneficiary Bank")
-        ben_acc = verified.get("beneficiary_account", "Associated with VPA")
-        date_str = case_data.get("incident_date", datetime.now().strftime("%Y-%m-%d"))
+        utr = verified.get("transaction_id_utr") or NOT_FOUND_LABEL
+        amount = verified.get("amount") or 0.0
+        amount_fmt = f"INR {amount:,.2f}" if amount else NOT_FOUND_LABEL
+        vpa = verified.get("beneficiary_upi_id") or NOT_FOUND_LABEL
+        ben_bank = verified.get("beneficiary_bank") or NOT_FOUND_LABEL
+        ben_acc = verified.get("beneficiary_account") or NOT_FOUND_LABEL
+        date_str = case_data.get("incident_date") or NOT_FOUND_LABEL
+        time_str = case_data.get("incident_time") or NOT_FOUND_LABEL
+        datetime_str = case_data.get("incident_datetime_display") or NOT_FOUND_LABEL
 
         if lang == DocumentLanguage.TE:
             title = "లబ్ధిదారుడి ఖాతా ఫ్రీజ్ / లీన్ మార్కింగ్ అభ్యర్థన పత్రం (Account Lien Request)"
@@ -420,7 +563,7 @@ class ComplaintService:
                 f"• Receiving Bank: {ben_bank}\n"
                 f"• Disputed Fraud Amount: {amount_fmt}\n"
                 f"• 12-Digit UPI Transaction ID / UTR: {utr}\n"
-                f"• Transfer Date & Timeline: {date_str} (Golden Hour Reported)\n\n"
+                f"• Transfer Date & Time: {datetime_str}\n\n"
                 f"MANDATORY LEGAL DISCLAIMER:\n"
                 f"The legal decision and statutory authority to freeze, restrict, or lien any bank account resides solely with the receiving bank "
                 f"or law enforcement authority under Section 102 CrPC / BNSS. This requisition serves as an urgent victim notice to safeguard disputed funds.\n\n"
@@ -462,15 +605,17 @@ class ComplaintService:
         missing: List[str],
         lang: DocumentLanguage
     ) -> GeneratedDocument:
-        utr = verified.get("transaction_id_utr", "[12-DIGIT UTR PENDING]")
-        amount = verified.get("amount", 0.0)
-        amount_fmt = f"INR {amount:,.2f}" if amount else "[AMOUNT PENDING]"
-        vpa = verified.get("beneficiary_upi_id", "[BENEFICIARY VPA]")
-        ben_bank = verified.get("beneficiary_bank", "Beneficiary Bank")
-        date_str = case_data.get("incident_date", datetime.now().strftime("%Y-%m-%d"))
+        utr = verified.get("transaction_id_utr") or NOT_FOUND_LABEL
+        amount = verified.get("amount") or 0.0
+        amount_fmt = f"INR {amount:,.2f}" if amount else NOT_FOUND_LABEL
+        vpa = verified.get("beneficiary_upi_id") or NOT_FOUND_LABEL
+        ben_bank = verified.get("beneficiary_bank") or NOT_FOUND_LABEL
+        date_str = case_data.get("incident_date") or NOT_FOUND_LABEL
+        time_str = case_data.get("incident_time") or NOT_FOUND_LABEL
+        datetime_str = case_data.get("incident_datetime_display") or NOT_FOUND_LABEL
 
         # Format UTR with spaced digits for easy verbal reading
-        utr_spaced = " ".join(list(str(utr))) if utr != "[12-DIGIT UTR PENDING]" else utr
+        utr_spaced = " ".join(list(str(utr))) if utr != NOT_FOUND_LABEL else utr
 
         if lang == DocumentLanguage.TE:
             title = "1930 జాతీయ సైబర్ హెల్ప్‌లైన్ సంభాషణ స్క్రిప్ట్ (1930 Call Script)"
@@ -526,10 +671,13 @@ class ComplaintService:
                 f"KEY VERIFIED PARAMETERS TO COMMUNICATE (READ SLOWLY):\n"
                 f"1. 12-Digit UPI Transaction UTR: {utr_spaced}\n"
                 f"2. Exact Disputed Amount: {amount_fmt}\n"
-                f"3. My Issuing Bank: {case_data['victim_bank']}\n"
-                f"4. Fraudster's Receiving UPI VPA: {vpa}\n"
-                f"5. Receiving Bank Name: {ben_bank}\n"
-                f"6. Incident Timestamp: {date_str}\n\n"
+                f"3. Transaction Date: {date_str}\n"
+                f"4. Transaction Time: {time_str}\n"
+                f"5. Payee / Fraudster UPI ID (VPA): {vpa}\n"
+                f"6. My Issuing Bank: {case_data['victim_bank']}\n"
+                f"7. Receiving Bank Name: {ben_bank}\n\n"
+                f"INCIDENT SUMMARY TO STATE:\n"
+                f"\"{case_data['incident_description']}\"\n\n"
                 f"CRITICAL CLOSING QUESTION TO THE OPERATOR:\n"
                 f"\"Please confirm my NCRP Acknowledgement Token number so that I can track and complete filing on cybercrime.gov.in.\""
             )
@@ -567,12 +715,14 @@ class ComplaintService:
         missing: List[str],
         lang: DocumentLanguage
     ) -> GeneratedDocument:
-        utr = verified.get("transaction_id_utr", "[UTR PENDING]")
-        amount = verified.get("amount", 0.0)
-        amount_fmt = f"INR {amount:,.2f}" if amount else "[AMOUNT PENDING]"
-        vpa = verified.get("beneficiary_upi_id", "[BENEFICIARY VPA PENDING]")
-        ben_bank = verified.get("beneficiary_bank", "Beneficiary Bank")
-        date_str = case_data.get("incident_date", datetime.now().strftime("%Y-%m-%d"))
+        utr = verified.get("transaction_id_utr") or NOT_FOUND_LABEL
+        amount = verified.get("amount") or 0.0
+        amount_fmt = f"INR {amount:,.2f}" if amount else NOT_FOUND_LABEL
+        vpa = verified.get("beneficiary_upi_id") or NOT_FOUND_LABEL
+        ben_bank = verified.get("beneficiary_bank") or NOT_FOUND_LABEL
+        date_str = case_data.get("incident_date") or NOT_FOUND_LABEL
+        time_str = case_data.get("incident_time") or NOT_FOUND_LABEL
+        datetime_str = case_data.get("incident_datetime_display") or NOT_FOUND_LABEL
 
         if lang == DocumentLanguage.TE:
             title = "జాతీయ సైబర్ క్రైమ్ పోర్టల్ (cybercrime.gov.in) ఫిర్యాదు డ్రాఫ్ట్"
@@ -646,12 +796,13 @@ class ComplaintService:
                 f"• Email: {case_data['victim_email']}\n"
                 f"• Remitter Bank: {case_data['victim_bank']}\n\n"
                 f"3. DISPUTED TRANSACTION PARTICULARS:\n"
-                f"• Payment Channel: UPI (Unified Payments Interface)\n"
+                f"• Payment Channel: {verified.get('app_used') or 'UPI (Unified Payments Interface)'}\n"
                 f"• 12-Digit Reference / UTR Number: {utr}\n"
                 f"• Total Disputed Loss: {amount_fmt}\n"
                 f"• Suspect Beneficiary VPA: {vpa}\n"
                 f"• Suspect Beneficiary Bank: {ben_bank}\n"
-                f"• Incident Date: {date_str}\n\n"
+                f"• Transaction Date: {date_str}\n"
+                f"• Transaction Time: {time_str}\n\n"
                 f"4. INCIDENT NARRATIVE (COPY-PASTE READY FOR PORTAL):\n"
                 f"{case_data['incident_description']}\n\n"
                 f"5. EVIDENCE ATTACHMENT INDEX:\n"
@@ -680,7 +831,137 @@ class ComplaintService:
                 "amount": amount,
                 "beneficiary_upi_id": vpa,
                 "beneficiary_bank": ben_bank,
-                "incident_date": date_str
+                "incident_date": date_str,
+                "incident_time": time_str
+            },
+            missing_fields=missing,
+            action_items=actions,
+            is_user_edited=False
+        )
+
+    # -------------------------------------------------------------------------
+    # 5. SUPPORTING EVIDENCE SUMMARY
+    # -------------------------------------------------------------------------
+    def _generate_supporting_evidence_summary(
+        self,
+        case_data: Dict[str, Any],
+        verified: Dict[str, Any],
+        missing: List[str],
+        lang: DocumentLanguage
+    ) -> GeneratedDocument:
+        utr = verified.get("transaction_id_utr") or NOT_FOUND_LABEL
+        amount = verified.get("amount") or 0.0
+        amount_fmt = f"INR {amount:,.2f}" if amount else NOT_FOUND_LABEL
+        vpa = verified.get("beneficiary_upi_id") or NOT_FOUND_LABEL
+        ben_bank = verified.get("beneficiary_bank") or NOT_FOUND_LABEL
+        sender_upi = verified.get("sender_upi_id") or NOT_FOUND_LABEL
+        app_used = verified.get("app_used") or NOT_FOUND_LABEL
+        date_str = case_data.get("incident_date") or NOT_FOUND_LABEL
+        time_str = case_data.get("incident_time") or NOT_FOUND_LABEL
+        records = case_data.get("evidence_records") or []
+
+        if records:
+            evidence_lines_en = "\n".join(
+                [
+                    f"{idx}. File: {r['file_name']} | Category: {r['category']} | "
+                    f"Size: {r['size_kb']} KB | Uploaded: {r['uploaded_at']}\n"
+                    f"   Description: {r['description']}"
+                    for idx, r in enumerate(records, 1)
+                ]
+            )
+        else:
+            evidence_lines_en = f"• {NOT_FOUND_LABEL}"
+
+        if lang == DocumentLanguage.TE:
+            title = "సహాయక ఆధారాల సారాంశ పత్రం (Supporting Evidence Summary)"
+            content = (
+                f"కేసు సంఖ్య: {case_data['case_number']} | తయారీ తేదీ: {datetime.now().strftime('%d/%m/%Y %I:%M %p')}\n\n"
+                f"1. అప్‌లోడ్ చేసిన స్క్రీన్‌షాట్ ఆధారాలు:\n"
+                f"{evidence_lines_en}\n\n"
+                f"2. వెలికితీసిన & ధృవీకరించిన లావాదేవీ వివరాలు:\n"
+                f"• 12 అంకెల UTR / లావాదేవీ ID: {utr}\n"
+                f"• మొత్తం: {amount_fmt}\n"
+                f"• లావాదేవీ తేదీ: {date_str}\n"
+                f"• లావాదేవీ సమయం: {time_str}\n"
+                f"• లబ్ధిదారుడి UPI ID (VPA): {vpa}\n"
+                f"• లబ్ధిదారుడి బ్యాంక్: {ben_bank}\n"
+                f"• చెల్లింపు యాప్: {app_used}\n\n"
+                f"3. ఘటన సారాంశం:\n"
+                f"{case_data['incident_description']}\n\n"
+                f"గమనిక: GoldenHour అసలు స్క్రీన్‌షాట్‌లను ప్రైవేట్ వాల్ట్‌లో భద్రపరుస్తుంది మరియు PIN/OTP వంటి రహస్య వివరాలను సేకరించదు."
+            )
+            actions = [
+                "cybercrime.gov.in పోర్టల్‌లో ఫిర్యాదుతో పాటు ఈ ఆధారాల సారాంశాన్ని అటాచ్ చేయండి.",
+                "అసలు స్క్రీన్‌షాట్‌లను ఎడిట్ చేయకుండా లేదా క్రాప్ చేయకుండా భద్రపరచండి."
+            ]
+        elif lang == DocumentLanguage.HI:
+            title = "सहायक साक्ष्य सारांश दस्तावेज़ (Supporting Evidence Summary)"
+            content = (
+                f"केस संख्या: {case_data['case_number']} | तिथि: {datetime.now().strftime('%d/%m/%Y %I:%M %p')}\n\n"
+                f"1. अपलोड किए गए स्क्रीनशॉट व साक्ष्य संदर्भ:\n"
+                f"{evidence_lines_en}\n\n"
+                f"2. निकाले गए एवं सत्यापित लेनदेन विवरण:\n"
+                f"• 12 अंकों का UTR / लेनदेन आईडी: {utr}\n"
+                f"• राशि: {amount_fmt}\n"
+                f"• लेनदेन की तिथि: {date_str}\n"
+                f"• लेनदेन का समय: {time_str}\n"
+                f"• प्राप्तकर्ता UPI ID (VPA): {vpa}\n"
+                f"• प्राप्तकर्ता बैंक: {ben_bank}\n"
+                f"• भुगतान ऐप: {app_used}\n\n"
+                f"3. घटना विवरण:\n"
+                f"{case_data['incident_description']}\n\n"
+                f"सूचना: सभी मूल स्क्रीनशॉट सुरक्षित रूप से संरक्षित हैं और कोई भी UPI PIN/OTP संग्रहीत नहीं किया गया है।"
+            )
+            actions = [
+                "बैंक और cybercrime.gov.in पोर्टल पर इस साक्ष्य सारांश को मूल स्क्रीनशॉट के साथ संलग्न करें।",
+                "सभी मूल डिजिटल रसीदें जांच पूर्ण होने तक सुरक्षित रखें।"
+            ]
+        else:
+            title = "Supporting Evidence Summary & Transaction Dossier"
+            content = (
+                f"CASE REFERENCE: {case_data['case_number']} | GENERATED: {datetime.now().strftime('%d %B %Y, %I:%M %p')}\n\n"
+                f"1. UPLOADED SCREENSHOT & EVIDENCE REFERENCES:\n"
+                f"{evidence_lines_en}\n\n"
+                f"2. EXTRACTED & CONFIRMED TRANSACTION DETAILS:\n"
+                f"• 12-Digit UTR / Transaction ID: {utr}\n"
+                f"• Transaction Amount: {amount_fmt}\n"
+                f"• Transaction Date: {date_str}\n"
+                f"• Transaction Time: {time_str}\n"
+                f"• Payee / Beneficiary UPI ID (VPA): {vpa}\n"
+                f"• Beneficiary Bank: {ben_bank}\n"
+                f"• Sender UPI ID: {sender_upi}\n"
+                f"• Payment Channel / App: {app_used}\n\n"
+                f"3. RELEVANT INCIDENT INFORMATION:\n"
+                f"• Incident Title: {case_data.get('title', case_data['case_number'])}\n"
+                f"• Fraud Category: {case_data.get('fraud_category', 'UNAUTHORIZED_UPI_DEBIT')}\n"
+                f"• Complainant Name: {case_data['victim_name']}\n"
+                f"• Complainant Contact: {case_data['victim_phone']} | Email: {case_data['victim_email']}\n"
+                f"• Incident Summary: {case_data['incident_description']}\n\n"
+                f"INTEGRITY & PRIVACY ATTESTATION:\n"
+                f"Original screenshots are preserved unaltered in private case storage. Unavailable fields are explicitly marked "
+                f"as '{NOT_FOUND_LABEL}' and are never fabricated. No PINs, OTPs, or passwords are stored."
+            )
+            actions = [
+                "Attach this evidence index alongside your original screenshots when filing on cybercrime.gov.in.",
+                "Submit a copy to your bank branch fraud desk with your dispute Service Request."
+            ]
+
+        return GeneratedDocument(
+            doc_type=ComplaintDocType.SUPPORTING_EVIDENCE_SUMMARY,
+            title=title,
+            language=lang,
+            content=content,
+            structured_fields={
+                "victim_name": case_data["victim_name"],
+                "victim_phone": case_data["victim_phone"],
+                "sender_bank": case_data["victim_bank"],
+                "transaction_id_utr": utr,
+                "amount": amount,
+                "beneficiary_upi_id": vpa,
+                "beneficiary_bank": ben_bank,
+                "incident_date": date_str,
+                "incident_time": time_str,
+                "evidence_count": len(records)
             },
             missing_fields=missing,
             action_items=actions,

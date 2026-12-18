@@ -42,10 +42,10 @@ export default function ComplaintStudioPage() {
   const params = useParams();
   const caseId = (params?.caseId as string) || "case_101";
   const { token } = useAuth();
-  const { language: globalLang, setLanguage: setGlobalLang, t, formatCurrency } = useLanguage();
+  const { language: globalLang, setLanguage: setGlobalLang, t, formatCurrency, formatDateTime } = useLanguage();
 
   const [bundle, setBundle] = useState<CaseComplaintBundle | null>(null);
-  const [selectedDocType, setSelectedDocType] = useState<ComplaintDocType>("BANK_FRAUD_COMPLAINT");
+  const [selectedDocType, setSelectedDocType] = useState<ComplaintDocType>("HELPLINE_1930_SCRIPT");
   const [language, setLanguage] = useState<Language>(globalLang);
   
   // UI states
@@ -96,7 +96,10 @@ export default function ComplaintStudioPage() {
         if (currentDoc) {
           setEditedContent(currentDoc.content);
         }
-        setStatusMsg({ type: "success", text: "Complaint documents regenerated from verified case data." });
+        setStatusMsg({
+          type: "success",
+          text: `All 5 complaint pack documents regenerated in ${res.data.generation_duration_seconds?.toFixed(2) || "<1"}s.`,
+        });
       }
     } catch (err: any) {
       setStatusMsg({ type: "error", text: err.message || "Failed to regenerate documents" });
@@ -148,18 +151,6 @@ export default function ComplaintStudioPage() {
 
   const docTabs: Array<{ id: ComplaintDocType; title: string; icon: any; short: string }> = [
     {
-      id: "BANK_FRAUD_COMPLAINT",
-      title: t("emer.doc_bank_letter", "Bank Fraud Dispute Letter"),
-      icon: Building,
-      short: "Bank Letter"
-    },
-    {
-      id: "BANK_FREEZE_REQUEST",
-      title: "Beneficiary Lien / Freeze Request",
-      icon: ShieldAlert,
-      short: "Lien Request"
-    },
-    {
       id: "HELPLINE_1930_SCRIPT",
       title: t("emer.doc_1930_script", "1930 Helpline Call Script"),
       icon: Phone,
@@ -167,9 +158,27 @@ export default function ComplaintStudioPage() {
     },
     {
       id: "CYBERCRIME_PORTAL_DRAFT",
-      title: t("emer.doc_cyber_cell", "Cybercrime Portal Dossier"),
+      title: t("emer.doc_cyber_cell", "Cybercrime Portal Draft"),
       icon: FileText,
-      short: "Portal Dossier"
+      short: "Portal Draft"
+    },
+    {
+      id: "BANK_FRAUD_COMPLAINT",
+      title: t("emer.doc_bank_letter", "Bank Fraud Complaint Letter"),
+      icon: Building,
+      short: "Bank Letter"
+    },
+    {
+      id: "BANK_FREEZE_REQUEST",
+      title: "Bank Account Freeze Request Draft",
+      icon: ShieldAlert,
+      short: "Freeze Draft"
+    },
+    {
+      id: "SUPPORTING_EVIDENCE_SUMMARY",
+      title: "Supporting Evidence Summary",
+      icon: FileCheck,
+      short: "Evidence Pack"
     }
   ];
 
@@ -277,7 +286,7 @@ export default function ComplaintStudioPage() {
       )}
 
       {/* Document Selector Navigation Tabs */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
         {docTabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = selectedDocType === tab.id;
@@ -324,10 +333,16 @@ export default function ComplaintStudioPage() {
         <Card className="border-[#DCE7F0] shadow-card bg-white overflow-hidden">
           <CardHeader className="py-3 px-4 sm:px-6 border-b border-[#DCE7F0] bg-[#F1F6FB] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="gold" className="text-[10px]">
                   {currentDoc.is_user_edited ? "Citizen Customized Draft" : "AI Verified Draft"}
                 </Badge>
+                <span className="text-[11px] font-mono text-[#71849A]">
+                  Generated: {formatDateTime(currentDoc.generated_at)}
+                  {bundle?.generation_duration_seconds !== undefined && bundle.generation_duration_seconds > 0
+                    ? ` • Pack time: ${bundle.generation_duration_seconds.toFixed(2)}s`
+                    : ""}
+                </span>
               </div>
               <CardTitle className="text-base sm:text-lg text-[#172F4D] mt-0.5">
                 {currentDoc.title}
@@ -387,7 +402,7 @@ export default function ComplaintStudioPage() {
               </Button>
 
               <a
-                href={getComplaintPdfDownloadUrl(caseId, selectedDocType, language)}
+                href={getComplaintPdfDownloadUrl(caseId, selectedDocType, language, token)}
                 target="_blank"
                 rel="noreferrer"
                 download

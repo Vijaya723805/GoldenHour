@@ -19,7 +19,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/context/auth-context";
 import { useLanguage } from "@/context/language-context";
-import { fetchDashboardCases, fetchCaseDetail, deleteCaseEvidence } from "@/lib/api-client";
+import { fetchDashboardCases, fetchCaseDetail, deleteCaseEvidence, confirmCaseDetails } from "@/lib/api-client";
+import { GoldenHourTimer } from "@/components/dashboard/golden-hour-timer";
 import { FraudCaseSummary, FraudCaseDetail } from "@/types";
 
 export default function MyCasesPage() {
@@ -196,6 +197,26 @@ export default function MyCasesPage() {
             </Button>
           </CardHeader>
           <CardContent className="space-y-5 text-xs pt-5">
+            {/* Golden Hour Countdown */}
+            <GoldenHourTimer
+              compact
+              caseNumber={selectedCase.case_number}
+              incidentTimestampUtc={selectedCase.incident_timestamp_utc}
+              incidentTimestampConfirmed={selectedCase.incident_timestamp_confirmed}
+              onConfirmTimestamp={async (utcIso) => {
+                const res = await confirmCaseDetails(
+                  selectedCase.id,
+                  { incident_timestamp_utc: utcIso, incident_timestamp_confirmed: true },
+                  token
+                );
+                if (!res.success || !res.data) {
+                  throw new Error(res.error?.message || "Failed to save confirmed incident timestamp.");
+                }
+                setSelectedCase(res.data);
+                loadCases();
+              }}
+            />
+
             {/* Metadata Summary */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-2xl bg-[#F1F6FB] border border-[#DCE7F0]">
               <div>

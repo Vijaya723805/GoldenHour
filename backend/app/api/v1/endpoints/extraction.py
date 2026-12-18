@@ -1,5 +1,8 @@
+import json
+from pathlib import Path
 from typing import List, Optional, Any
-from fastapi import APIRouter, Header, HTTPException, status
+from fastapi import APIRouter, Header, HTTPException, status, Query
+from fastapi.responses import Response
 from app.schemas.common import ApiResponse
 from app.schemas.extraction import (
     EvidenceExtractionResult,
@@ -142,6 +145,29 @@ def verify_extraction_data(
 
     try:
         updated = extraction_service.verify_and_correct_extraction(evidence_id, req)
+        # Sync verified fields back to case record
+        from app.schemas.dashboard import ConfirmCaseDetailsRequest
+        from app.services.dashboard_service import parse_timestamp_to_utc_iso
+        tx = updated.transaction_info
+        ts_utc = parse_timestamp_to_utc_iso(
+            date_str=tx.transaction_date.value,
+            time_str=tx.transaction_time.value
+        )
+        dashboard_service.confirm_case_details(
+            case_id=case_id,
+            victim_id=victim_id,
+            req=ConfirmCaseDetailsRequest(
+                transaction_id_utr=tx.transaction_id_utr.value,
+                amount_lost=tx.amount.value,
+                transaction_date=tx.transaction_date.value,
+                transaction_time=tx.transaction_time.value,
+                beneficiary_upi_id=tx.beneficiary_upi_id.value,
+                beneficiary_bank=tx.beneficiary_bank.value,
+                incident_timestamp_utc=ts_utc,
+                incident_timestamp_confirmed=bool(ts_utc and req.user_verified),
+                extraction_confirmed=req.user_verified,
+            )
+        )
         return ApiResponse(
             success=True,
             message="Complainant verification and corrections saved.",
@@ -149,6 +175,52 @@ def verify_extraction_data(
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.get("/evaluation-report")
+def get_evaluation_report():
+    """Returns the R1.2 40-screenshot extraction accuracy evaluation report."""
+    report_path = Path(__file__).resolve().parent.parent.parent.parent.parent / "evaluation" / "reports" / "accuracy_report.json"
+    if not report_path.exists():
+        from evaluation.evaluate_extraction import run_evaluation
+        report = run_evaluation(save_report=True)
+    else:
+        with open(report_path, "r", encoding="utf-8") as f:
+            report = json.load(f)
+    return ApiResponse(
+        success=True,
+        message="40-screenshot extraction accuracy report loaded.",
+        data=report
+    )
+
+
+@router.get("/evaluation-report/download")
+def download_evaluation_report(format: str = Query("csv")):
+    """Downloads the R1.2 40-screenshot accuracy report in CSV or JSON format."""
+    reports_dir = Path(__file__).resolve().parent.parent.parent.parent.parent / "evaluation" / "reports"
+    fmt = format.lower().strip()
+    if fmt == "json":
+        target = reports_dir / "accuracy_report.json"
+        if not target.exists():
+            from evaluation.evaluate_extraction import run_evaluation
+            run_evaluation(save_report=True)
+        content = target.read_bytes()
+        return Response(
+            content=content,
+            media_type="application/json",
+            headers={"Content-Disposition": 'attachment; filename="goldenhour_r1_accuracy_report.json"'}
+        )
+
+    target = reports_dir / "accuracy_report.csv"
+    if not target.exists():
+        from evaluation.evaluate_extraction import run_evaluation
+        run_evaluation(save_report=True)
+    content = target.read_bytes()
+    return Response(
+        content=content,
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="goldenhour_r1_accuracy_report.csv"'}
+    )
 
 
 @router.get("/sample", response_model=ApiResponse[EvidenceExtractionResult])

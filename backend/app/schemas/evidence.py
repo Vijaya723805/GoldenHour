@@ -93,6 +93,8 @@ class IntakeAnalysisResult(BaseModel):
     scam_category: str
     incident_description: str
     transaction_date_time: Optional[str] = None
+    transaction_date: Optional[str] = None
+    transaction_time: Optional[str] = None
     transaction_id_utr: Optional[str] = None
     beneficiary_upi_id: Optional[str] = None
     fraudster_phone: Optional[str] = None

@@ -162,17 +162,18 @@ def run_tests():
     assert dash_data.case_number == "GH-2024-8912"
     assert dash_data.current_status == TrackingStatus.UNDER_BANK_INVESTIGATION
     assert len(dash_data.important_next_actions) > 0, "Should have computed priority next actions"
-    assert len(dash_data.ready_documents) == 4, f"Expected 4 ready documents, got {len(dash_data.ready_documents)}"
+    assert len(dash_data.ready_documents) == 5, f"Expected 5 ready documents, got {len(dash_data.ready_documents)}"
     assert dash_data.follow_up_info is not None
     assert dash_data.follow_up_info.cybercrime_helpline == "1930"
     assert dash_data.follow_up_info.cybercrime_portal_url == "https://cybercrime.gov.in/"
 
-    # Check 4 documents
+    # Check 5 documents
     doc_types = [d.doc_type for d in dash_data.ready_documents]
     assert "BANK_FRAUD_COMPLAINT" in doc_types
     assert "BANK_FREEZE_REQUEST" in doc_types
     assert "HELPLINE_1930_SCRIPT" in doc_types
     assert "CYBERCRIME_PORTAL_DRAFT" in doc_types
+    assert "SUPPORTING_EVIDENCE_SUMMARY" in doc_types
     print(f"  ✓ Emergency Dashboard Completion: {dash_data.completion_percentage}%")
     print(f"  ✓ Important Next Actions Count: {len(dash_data.important_next_actions)}")
     print(f"  ✓ Ready Documents Verified: {', '.join(doc_types)}")
@@ -221,7 +222,7 @@ def run_tests():
     assert new_tracking.current_status == TrackingStatus.CASE_INITIALIZED
     assert len(new_tracking.checklist_items) == 12
     assert len(new_tracking.timeline) >= 1
-    assert len(new_tracking.ready_documents) == 4
+    assert len(new_tracking.ready_documents) == 5
 
     # Step A: Victim calls 1930 and toggles first checklist item
     case_tracking_service.toggle_checklist_item(new_case.id, "user_fictional_99", "chk_10m_1930", True)

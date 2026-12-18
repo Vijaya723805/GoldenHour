@@ -1,0 +1,1644 @@
+{
+  "generated_at": "2026-12-18T16:07:42.519203Z",
+  "formula": "Accuracy = (Correct field extractions / Total evaluated fields) * 100",
+  "unavailable_field_policy": "Fields absent in the screenshot are marked null in ground truth. Extraction is scored Correct only if the pipeline returns null (no hallucination); any invented or mis-attributed value is scored Incorrect.",
+  "total_screenshots": 40,
+  "total_evaluated_fields": 200,
+  "total_correct_extractions": 187,
+  "overall_accuracy_pct": 93.5,
+  "target_accuracy_pct": 90.0,
+  "target_met": true,
+  "total_evaluation_seconds": 11.7,
+  "field_wise_accuracy": {
+    "utr": {
+      "correct": 40,
+      "total": 40,
+      "missing": 0,
+      "incorrect": 0,
+      "accuracy_pct": 100.0
+    },
+    "amount": {
+      "correct": 40,
+      "total": 40,
+      "missing": 0,
+      "incorrect": 0,
+      "accuracy_pct": 100.0
+    },
+    "date": {
+      "correct": 40,
+      "total": 40,
+      "missing": 0,
+      "incorrect": 0,
+      "accuracy_pct": 100.0
+    },
+    "time": {
+      "correct": 40,
+      "total": 40,
+      "missing": 0,
+      "incorrect": 0,
+      "accuracy_pct": 100.0
+    },
+    "payee_upi_id": {
+      "correct": 27,
+      "total": 40,
+      "missing": 0,
+      "incorrect": 13,
+      "accuracy_pct": 67.5
+    }
+  },
+  "application_wise_accuracy": {
+    "PhonePe": {
+      "screenshots": 10,
+      "correct": 49,
+      "total": 50,
+      "missing": 0,
+      "incorrect": 1,
+      "accuracy_pct": 98.0
+    },
+    "Google Pay": {
+      "screenshots": 10,
+      "correct": 50,
+      "total": 50,
+      "missing": 0,
+      "incorrect": 0,
+      "accuracy_pct": 100.0
+    },
+    "Paytm": {
+      "screenshots": 10,
+      "correct": 48,
+      "total": 50,
+      "missing": 0,
+      "incorrect": 2,
+      "accuracy_pct": 96.0
+    },
+    "BHIM": {
+      "screenshots": 10,
+      "correct": 40,
+      "total": 50,
+      "missing": 0,
+      "incorrect": 10,
+      "accuracy_pct": 80.0
+    }
+  },
+  "incorrect_and_missing_extractions": [
+    {
+      "id": "pp_02",
+      "app": "PhonePe",
+      "file_path": "screenshots/phonepe/pp_02.png",
+      "field": "payee_upi_id",
+      "status": "INCORRECT",
+      "expected": "utility.bill88@ibl",
+      "extracted": "utility.bi1188@ibl"
+    },
+    {
+      "id": "pt_06",
+      "app": "Paytm",
+      "file_path": "screenshots/paytm/pt_06.png",
+      "field": "payee_upi_id",
+      "status": "INCORRECT",
+      "expected": "jobportal.fee@ptaxis",
+      "extracted": "jobpoftal.fee@ptaxis"
+    },
+    {
+      "id": "pt_08",
+      "app": "Paytm",
+      "file_path": "screenshots/paytm/pt_08.png",
+      "field": "payee_upi_id",
+      "status": "INCORRECT",
+      "expected": "taxverify.desk@ptsbi",
+      "extracted": "tawerify.desk@ptsbi"
+    },
+    {
+      "id": "bh_01",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_01.png",
+      "field": "payee_upi_id",
+      "status": "INCORRECT",
+      "expected": "apexelectronics@upi",
+      "extracted": "harish.rao@upi"
+    },
+    {
+      "id": "bh_02",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_02.png",
+      "field": "payee_upi_id",
+      "status": "INCORRECT",
+      "expected": "utilityclear@upi",
+      "extracted": "geeta.menon@upi"
+    },
+    {
+      "id": "bh_03",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_03.png",
+      "field": "payee_upi_id",
+      "status": "INCORRECT",
+      "expected": "kisandesk.help@upi",
+      "extracted": "mohan.lal@upi"
+    },
+    {
+      "id": "bh_04",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_04.png",
+      "field": "payee_upi_id",
+      "status": "INCORRECT",
+      "expected": "fastparcel.ind@upi",
+      "extracted": "shobha.k@upi"
+    },
+    {
+      "id": "bh_05",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_05.png",
+      "field": "payee_upi_id",
+      "status": "INCORRECT",
+      "expected": "digitalkyc99@upi",
+      "extracted": "prakash.v@upi"
+    },
+    {
+      "id": "bh_06",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_06.png",
+      "field": "payee_upi_id",
+      "status": "INCORRECT",
+      "expected": "verifypay.gw@upi",
+      "extracted": "radha.iyer@upi"
+    },
+    {
+      "id": "bh_07",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_07.png",
+      "field": "payee_upi_id",
+      "status": "INCORRECT",
+      "expected": "rewardtax@upi",
+      "extracted": "tarak.n@upi"
+    },
+    {
+      "id": "bh_08",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_08.png",
+      "field": "payee_upi_id",
+      "status": "INCORRECT",
+      "expected": "instantloan.fee@upi",
+      "extracted": "uma.devi@upi"
+    },
+    {
+      "id": "bh_09",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_09.png",
+      "field": "payee_upi_id",
+      "status": "INCORRECT",
+      "expected": "smartmart24@upi",
+      "extracted": "venkat.r@upi"
+    },
+    {
+      "id": "bh_10",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_10.png",
+      "field": "payee_upi_id",
+      "status": "INCORRECT",
+      "expected": "metrotraders@upi",
+      "extracted": "asha.k@upi"
+    }
+  ],
+  "per_screenshot_results": [
+    {
+      "id": "pp_01",
+      "app": "PhonePe",
+      "file_path": "screenshots/phonepe/pp_01.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 268.9,
+      "fields": {
+        "utr": {
+          "expected": "431829047112",
+          "extracted": "431829047112",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 18500.0,
+          "extracted": 18500.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "12 Dec 2026",
+          "extracted": "12 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "09:14 PM",
+          "extracted": "09:14 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "kiranelec.pay@ybl",
+          "extracted": "kiranelec.pay@ybl",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "pp_02",
+      "app": "PhonePe",
+      "file_path": "screenshots/phonepe/pp_02.png",
+      "correct_fields": 4,
+      "total_fields": 5,
+      "accuracy_pct": 80.0,
+      "processing_ms": 274.3,
+      "fields": {
+        "utr": {
+          "expected": "431890223415",
+          "extracted": "431890223415",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 24500.0,
+          "extracted": 24500.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "14 Dec 2026",
+          "extracted": "14 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "08:42 PM",
+          "extracted": "08:42 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "utility.bill88@ibl",
+          "extracted": "utility.bi1188@ibl",
+          "status": "INCORRECT"
+        }
+      }
+    },
+    {
+      "id": "pp_03",
+      "app": "PhonePe",
+      "file_path": "screenshots/phonepe/pp_03.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 295.8,
+      "fields": {
+        "utr": {
+          "expected": "502918475610",
+          "extracted": "502918475610",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 4999.0,
+          "extracted": 4999.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "15 Dec 2026",
+          "extracted": "15 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "11:20 AM",
+          "extracted": "11:20 AM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "metroparcel@axl",
+          "extracted": "metroparcel@axl",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "pp_04",
+      "app": "PhonePe",
+      "file_path": "screenshots/phonepe/pp_04.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 250.5,
+      "fields": {
+        "utr": {
+          "expected": "519283746501",
+          "extracted": "519283746501",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 12750.5,
+          "extracted": 12750.5,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "16 Dec 2026",
+          "extracted": "16 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "03:05 PM",
+          "extracted": "03:05 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "quickloan.desk@ybl",
+          "extracted": "quickloan.desk@ybl",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "pp_05",
+      "app": "PhonePe",
+      "file_path": "screenshots/phonepe/pp_05.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 265.1,
+      "fields": {
+        "utr": {
+          "expected": "528374619204",
+          "extracted": "528374619204",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 35000.0,
+          "extracted": 35000.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "16 Dec 2026",
+          "extracted": "16 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "06:48 PM",
+          "extracted": "06:48 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "apextask99@axl",
+          "extracted": "apextask99@aXl",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "pp_06",
+      "app": "PhonePe",
+      "file_path": "screenshots/phonepe/pp_06.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 303.2,
+      "fields": {
+        "utr": {
+          "expected": "539481029384",
+          "extracted": "539481029384",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 7500.0,
+          "extracted": 7500.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "17 Dec 2026",
+          "extracted": "17 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "10:15 AM",
+          "extracted": "10:15 AM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "kycverify.support@ybl",
+          "extracted": "kycverify.support@ybl",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "pp_07",
+      "app": "PhonePe",
+      "file_path": "screenshots/phonepe/pp_07.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 294.7,
+      "fields": {
+        "utr": {
+          "expected": "548291038475",
+          "extracted": "548291038475",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 1999.0,
+          "extracted": 1999.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "17 Dec 2026",
+          "extracted": "17 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "01:30 PM",
+          "extracted": "01:30 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "sunrisemart@ibl",
+          "extracted": "sunrisemart@ibl",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "pp_08",
+      "app": "PhonePe",
+      "file_path": "screenshots/phonepe/pp_08.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 302.4,
+      "fields": {
+        "utr": {
+          "expected": "558392019482",
+          "extracted": "558392019482",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 9200.0,
+          "extracted": 9200.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "18 Dec 2026",
+          "extracted": "18 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "09:05 AM",
+          "extracted": "09:05 AM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "globalcourier24@ybl",
+          "extracted": "globalcourier24@ybl",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "pp_09",
+      "app": "PhonePe",
+      "file_path": "screenshots/phonepe/pp_09.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 280.9,
+      "fields": {
+        "utr": {
+          "expected": "567483920194",
+          "extracted": "567483920194",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 48000.0,
+          "extracted": 48000.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "18 Dec 2026",
+          "extracted": "18 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "04:22 PM",
+          "extracted": "04:22 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "claimbonus77@axl",
+          "extracted": "claimbonus77@axl",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "pp_10",
+      "app": "PhonePe",
+      "file_path": "screenshots/phonepe/pp_10.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 275.3,
+      "fields": {
+        "utr": {
+          "expected": "578392018473",
+          "extracted": "578392018473",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 6400.0,
+          "extracted": 6400.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "18 Dec 2026",
+          "extracted": "18 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "05:50 PM",
+          "extracted": "05:50 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": null,
+          "extracted": null,
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "gp_01",
+      "app": "Google Pay",
+      "file_path": "screenshots/google_pay/gp_01.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 351.4,
+      "fields": {
+        "utr": {
+          "expected": "601928374651",
+          "extracted": "601928374651",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 15000.0,
+          "extracted": 15000.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "11 Dec 2026",
+          "extracted": "11 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "02:18 PM",
+          "extracted": "02:18 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "ramesh.furn@okicici",
+          "extracted": "ramesh.furn@okicici",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "gp_02",
+      "app": "Google Pay",
+      "file_path": "screenshots/google_pay/gp_02.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 313.5,
+      "fields": {
+        "utr": {
+          "expected": "612938475612",
+          "extracted": "612938475612",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 3250.0,
+          "extracted": 3250.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "12 Dec 2026",
+          "extracted": "12 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "10:40 AM",
+          "extracted": "10:40 AM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "fastag.renew@okaxis",
+          "extracted": "fastag.renew@okaxis",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "gp_03",
+      "app": "Google Pay",
+      "file_path": "screenshots/google_pay/gp_03.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 274.6,
+      "fields": {
+        "utr": {
+          "expected": "623948571203",
+          "extracted": "623948571203",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 11400.0,
+          "extracted": 11400.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "13 Dec 2026",
+          "extracted": "13 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "07:55 PM",
+          "extracted": "07:55 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "citygas.bill@oksbi",
+          "extracted": "citygas.bill@oksbi",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "gp_04",
+      "app": "Google Pay",
+      "file_path": "screenshots/google_pay/gp_04.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 304.0,
+      "fields": {
+        "utr": {
+          "expected": "634958120394",
+          "extracted": "634958120394",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 28000.0,
+          "extracted": 28000.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "14 Dec 2026",
+          "extracted": "14 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "12:12 PM",
+          "extracted": "12:12 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "primetask.in@okhdfcbank",
+          "extracted": "primetask.in@okhdfcbank",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "gp_05",
+      "app": "Google Pay",
+      "file_path": "screenshots/google_pay/gp_05.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 286.7,
+      "fields": {
+        "utr": {
+          "expected": "645019283746",
+          "extracted": "645019283746",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 42500.0,
+          "extracted": 42500.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "15 Dec 2026",
+          "extracted": "15 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "04:05 PM",
+          "extracted": "04:05 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "customduty.pay@okicici",
+          "extracted": "customduty.pay@okicici",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "gp_06",
+      "app": "Google Pay",
+      "file_path": "screenshots/google_pay/gp_06.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 278.9,
+      "fields": {
+        "utr": {
+          "expected": "656120394857",
+          "extracted": "656120394857",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 2500.0,
+          "extracted": 2500.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "16 Dec 2026",
+          "extracted": "16 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "09:30 AM",
+          "extracted": "09:30 AM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "echallan.desk@oksbi",
+          "extracted": "echallan.desk@oksbi",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "gp_07",
+      "app": "Google Pay",
+      "file_path": "screenshots/google_pay/gp_07.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 261.6,
+      "fields": {
+        "utr": {
+          "expected": "667231405968",
+          "extracted": "667231405968",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 19800.0,
+          "extracted": 19800.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "17 Dec 2026",
+          "extracted": "17 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "05:14 PM",
+          "extracted": "05:14 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "goldpromo.vip@okaxis",
+          "extracted": "goldpromo.vip@okaxis",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "gp_08",
+      "app": "Google Pay",
+      "file_path": "screenshots/google_pay/gp_08.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 275.9,
+      "fields": {
+        "utr": {
+          "expected": "678342516079",
+          "extracted": "678342516079",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 8650.0,
+          "extracted": 8650.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "17 Dec 2026",
+          "extracted": "17 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "08:45 PM",
+          "extracted": "08:45 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "airrefund.help@okhdfcbank",
+          "extracted": "airrefund.help@okhdfcbank",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "gp_09",
+      "app": "Google Pay",
+      "file_path": "screenshots/google_pay/gp_09.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 286.0,
+      "fields": {
+        "utr": {
+          "expected": "689453627180",
+          "extracted": "689453627180",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 14200.0,
+          "extracted": 14200.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "18 Dec 2026",
+          "extracted": "18 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "11:02 AM",
+          "extracted": "11:02 AM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "stayadvance@okicici",
+          "extracted": "stayadvance@okicici",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "gp_10",
+      "app": "Google Pay",
+      "file_path": "screenshots/google_pay/gp_10.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 302.0,
+      "fields": {
+        "utr": {
+          "expected": "690564738291",
+          "extracted": "690564738291",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 5300.0,
+          "extracted": 5300.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "18 Dec 2026",
+          "extracted": "18 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "03:40 PM",
+          "extracted": "03:40 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "merchant.hold@oksbi",
+          "extracted": "merchant.hold@oksbi",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "pt_01",
+      "app": "Paytm",
+      "file_path": "screenshots/paytm/pt_01.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 282.4,
+      "fields": {
+        "utr": {
+          "expected": "701928374610",
+          "extracted": "701928374610",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 9500.0,
+          "extracted": 9500.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "10 Dec 2026",
+          "extracted": "10 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "01:15 PM",
+          "extracted": "01:15 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "silverline.pay@ptyes",
+          "extracted": "silverline.pay@ptyes",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "pt_02",
+      "app": "Paytm",
+      "file_path": "screenshots/paytm/pt_02.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 317.4,
+      "fields": {
+        "utr": {
+          "expected": "712039485721",
+          "extracted": "712039485721",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 21450.0,
+          "extracted": 21450.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "11 Dec 2026",
+          "extracted": "11 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "06:30 PM",
+          "extracted": "06:30 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "powergrid.clear@ptaxis",
+          "extracted": "powergrid.clear@ptaxis",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "pt_03",
+      "app": "Paytm",
+      "file_path": "screenshots/paytm/pt_03.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 309.5,
+      "fields": {
+        "utr": {
+          "expected": "723140596832",
+          "extracted": "723140596832",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 16000.0,
+          "extracted": 16000.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "12 Dec 2026",
+          "extracted": "12 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "10:08 AM",
+          "extracted": "10:08 AM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "cardlimit.help@pthdfc",
+          "extracted": "cardlimit.help@pthdfc",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "pt_04",
+      "app": "Paytm",
+      "file_path": "screenshots/paytm/pt_04.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 342.5,
+      "fields": {
+        "utr": {
+          "expected": "734251607943",
+          "extracted": "734251607943",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 7200.0,
+          "extracted": 7200.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "14 Dec 2026",
+          "extracted": "14 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "04:55 PM",
+          "extracted": "04:55 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "luckydraw99@ptsbi",
+          "extracted": "luckydraw99@ptsbi",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "pt_05",
+      "app": "Paytm",
+      "file_path": "screenshots/paytm/pt_05.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 306.7,
+      "fields": {
+        "utr": {
+          "expected": "745362718054",
+          "extracted": "745362718054",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 31000.0,
+          "extracted": 31000.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "15 Dec 2026",
+          "extracted": "15 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "11:45 AM",
+          "extracted": "11:45 AM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "simupdate.kyc@ptyes",
+          "extracted": "simupdate.kyc@ptyes",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "pt_06",
+      "app": "Paytm",
+      "file_path": "screenshots/paytm/pt_06.png",
+      "correct_fields": 4,
+      "total_fields": 5,
+      "accuracy_pct": 80.0,
+      "processing_ms": 303.2,
+      "fields": {
+        "utr": {
+          "expected": "756473829165",
+          "extracted": "756473829165",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 4500.0,
+          "extracted": 4500.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "16 Dec 2026",
+          "extracted": "16 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "03:20 PM",
+          "extracted": "03:20 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "jobportal.fee@ptaxis",
+          "extracted": "jobpoftal.fee@ptaxis",
+          "status": "INCORRECT"
+        }
+      }
+    },
+    {
+      "id": "pt_07",
+      "app": "Paytm",
+      "file_path": "screenshots/paytm/pt_07.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 286.0,
+      "fields": {
+        "utr": {
+          "expected": "767584930276",
+          "extracted": "767584930276",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 13900.0,
+          "extracted": 13900.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "17 Dec 2026",
+          "extracted": "17 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "09:12 AM",
+          "extracted": "09:12 AM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "expresshold@pthdfc",
+          "extracted": "expresshold@pthdfc",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "pt_08",
+      "app": "Paytm",
+      "file_path": "screenshots/paytm/pt_08.png",
+      "correct_fields": 4,
+      "total_fields": 5,
+      "accuracy_pct": 80.0,
+      "processing_ms": 253.6,
+      "fields": {
+        "utr": {
+          "expected": "778695041387",
+          "extracted": "778695041387",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 26500.0,
+          "extracted": 26500.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "17 Dec 2026",
+          "extracted": "17 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "07:05 PM",
+          "extracted": "07:05 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "taxverify.desk@ptsbi",
+          "extracted": "tawerify.desk@ptsbi",
+          "status": "INCORRECT"
+        }
+      }
+    },
+    {
+      "id": "pt_09",
+      "app": "Paytm",
+      "file_path": "screenshots/paytm/pt_09.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 281.6,
+      "fields": {
+        "utr": {
+          "expected": "789706152498",
+          "extracted": "789706152498",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 50000.0,
+          "extracted": 50000.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "18 Dec 2026",
+          "extracted": "18 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "12:40 PM",
+          "extracted": "12:40 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "trademargin@ptyes",
+          "extracted": "trademargin@ptyes",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "pt_10",
+      "app": "Paytm",
+      "file_path": "screenshots/paytm/pt_10.png",
+      "correct_fields": 5,
+      "total_fields": 5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 265.8,
+      "fields": {
+        "utr": {
+          "expected": "790817263509",
+          "extracted": "790817263509",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 11000.0,
+          "extracted": 11000.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "18 Dec 2026",
+          "extracted": "18 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": null,
+          "extracted": null,
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "renthold2026@ptaxis",
+          "extracted": "renthold2026@ptaxis",
+          "status": "CORRECT"
+        }
+      }
+    },
+    {
+      "id": "bh_01",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_01.png",
+      "correct_fields": 4,
+      "total_fields": 5,
+      "accuracy_pct": 80.0,
+      "processing_ms": 277.4,
+      "fields": {
+        "utr": {
+          "expected": "801928374611",
+          "extracted": "801928374611",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 12400.0,
+          "extracted": 12400.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "10 Dec 2026",
+          "extracted": "10 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "11:10 AM",
+          "extracted": "11:10 AM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "apexelectronics@upi",
+          "extracted": "harish.rao@upi",
+          "status": "INCORRECT"
+        }
+      }
+    },
+    {
+      "id": "bh_02",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_02.png",
+      "correct_fields": 4,
+      "total_fields": 5,
+      "accuracy_pct": 80.0,
+      "processing_ms": 267.4,
+      "fields": {
+        "utr": {
+          "expected": "812039485722",
+          "extracted": "812039485722",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 8750.0,
+          "extracted": 8750.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "11 Dec 2026",
+          "extracted": "11 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "05:25 PM",
+          "extracted": "05:25 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "utilityclear@upi",
+          "extracted": "geeta.menon@upi",
+          "status": "INCORRECT"
+        }
+      }
+    },
+    {
+      "id": "bh_03",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_03.png",
+      "correct_fields": 4,
+      "total_fields": 5,
+      "accuracy_pct": 80.0,
+      "processing_ms": 289.5,
+      "fields": {
+        "utr": {
+          "expected": "823140596833",
+          "extracted": "823140596833",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 5600.0,
+          "extracted": 5600.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "13 Dec 2026",
+          "extracted": "13 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "09:40 AM",
+          "extracted": "09:40 AM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "kisandesk.help@upi",
+          "extracted": "mohan.lal@upi",
+          "status": "INCORRECT"
+        }
+      }
+    },
+    {
+      "id": "bh_04",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_04.png",
+      "correct_fields": 4,
+      "total_fields": 5,
+      "accuracy_pct": 80.0,
+      "processing_ms": 311.9,
+      "fields": {
+        "utr": {
+          "expected": "834251607944",
+          "extracted": "834251607944",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 19500.0,
+          "extracted": 19500.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "14 Dec 2026",
+          "extracted": "14 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "03:15 PM",
+          "extracted": "03:15 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "fastparcel.ind@upi",
+          "extracted": "shobha.k@upi",
+          "status": "INCORRECT"
+        }
+      }
+    },
+    {
+      "id": "bh_05",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_05.png",
+      "correct_fields": 4,
+      "total_fields": 5,
+      "accuracy_pct": 80.0,
+      "processing_ms": 300.9,
+      "fields": {
+        "utr": {
+          "expected": "845362718055",
+          "extracted": "845362718055",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 22000.0,
+          "extracted": 22000.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "15 Dec 2026",
+          "extracted": "15 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "08:05 PM",
+          "extracted": "08:05 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "digitalkyc99@upi",
+          "extracted": "prakash.v@upi",
+          "status": "INCORRECT"
+        }
+      }
+    },
+    {
+      "id": "bh_06",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_06.png",
+      "correct_fields": 4,
+      "total_fields": 5,
+      "accuracy_pct": 80.0,
+      "processing_ms": 296.6,
+      "fields": {
+        "utr": {
+          "expected": "856473829166",
+          "extracted": "856473829166",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 3800.0,
+          "extracted": 3800.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "16 Dec 2026",
+          "extracted": "16 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "12:50 PM",
+          "extracted": "12:50 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "verifypay.gw@upi",
+          "extracted": "radha.iyer@upi",
+          "status": "INCORRECT"
+        }
+      }
+    },
+    {
+      "id": "bh_07",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_07.png",
+      "correct_fields": 4,
+      "total_fields": 5,
+      "accuracy_pct": 80.0,
+      "processing_ms": 312.0,
+      "fields": {
+        "utr": {
+          "expected": "867584930277",
+          "extracted": "867584930277",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 29999.0,
+          "extracted": 29999.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "17 Dec 2026",
+          "extracted": "17 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "04:10 PM",
+          "extracted": "04:10 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "rewardtax@upi",
+          "extracted": "tarak.n@upi",
+          "status": "INCORRECT"
+        }
+      }
+    },
+    {
+      "id": "bh_08",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_08.png",
+      "correct_fields": 4,
+      "total_fields": 5,
+      "accuracy_pct": 80.0,
+      "processing_ms": 342.9,
+      "fields": {
+        "utr": {
+          "expected": "878695041388",
+          "extracted": "878695041388",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 14500.0,
+          "extracted": 14500.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "17 Dec 2026",
+          "extracted": "17 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "06:35 PM",
+          "extracted": "06:35 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "instantloan.fee@upi",
+          "extracted": "uma.devi@upi",
+          "status": "INCORRECT"
+        }
+      }
+    },
+    {
+      "id": "bh_09",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_09.png",
+      "correct_fields": 4,
+      "total_fields": 5,
+      "accuracy_pct": 80.0,
+      "processing_ms": 283.6,
+      "fields": {
+        "utr": {
+          "expected": "889706152499",
+          "extracted": "889706152499",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 6750.0,
+          "extracted": 6750.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "18 Dec 2026",
+          "extracted": "18 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "10:55 AM",
+          "extracted": "10:55 AM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "smartmart24@upi",
+          "extracted": "venkat.r@upi",
+          "status": "INCORRECT"
+        }
+      }
+    },
+    {
+      "id": "bh_10",
+      "app": "BHIM",
+      "file_path": "screenshots/bhim/bh_10.png",
+      "correct_fields": 4,
+      "total_fields": 5,
+      "accuracy_pct": 80.0,
+      "processing_ms": 310.8,
+      "fields": {
+        "utr": {
+          "expected": "890817263510",
+          "extracted": "890817263510",
+          "status": "CORRECT"
+        },
+        "amount": {
+          "expected": 17300.0,
+          "extracted": 17300.0,
+          "status": "CORRECT"
+        },
+        "date": {
+          "expected": "18 Dec 2026",
+          "extracted": "18 Dec 2026",
+          "status": "CORRECT"
+        },
+        "time": {
+          "expected": "02:30 PM",
+          "extracted": "02:30 PM",
+          "status": "CORRECT"
+        },
+        "payee_upi_id": {
+          "expected": "metrotraders@upi",
+          "extracted": "asha.k@upi",
+          "status": "INCORRECT"
+        }
+      }
+    }
+  ]
+}

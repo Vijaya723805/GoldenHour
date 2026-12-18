@@ -282,11 +282,12 @@ def run_master_test_suite():
     print("\n[QA 8/15] Testing Legal Complaint Generation in English, Telugu & Hindi...")
     for lang in [DocumentLanguage.EN, DocumentLanguage.TE, DocumentLanguage.HI]:
         bundle = complaint_service.get_or_generate_bundle(case_id=live_case.id, language=lang, force_regenerate=True)
-        assert len(bundle.documents) == 4, f"Must generate 4 documents for {lang.value}"
+        assert len(bundle.documents) == 5, f"Must generate 5 documents for {lang.value}"
         assert ComplaintDocType.BANK_FRAUD_COMPLAINT.value in bundle.documents
         assert ComplaintDocType.BANK_FREEZE_REQUEST.value in bundle.documents
         assert ComplaintDocType.HELPLINE_1930_SCRIPT.value in bundle.documents
         assert ComplaintDocType.CYBERCRIME_PORTAL_DRAFT.value in bundle.documents
+        assert ComplaintDocType.SUPPORTING_EVIDENCE_SUMMARY.value in bundle.documents
         
         # Verify case UTR is embedded in complaint draft
         doc = bundle.documents[ComplaintDocType.BANK_FRAUD_COMPLAINT.value]

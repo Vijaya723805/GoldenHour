@@ -312,11 +312,9 @@ class PdfService:
                 elements.append(Spacer(1, 4))
                 elements.append(Paragraph(f"<b>{self._clean_text_for_pdf(clean_para)}</b>", self.styles["GoldenSubtitle"]))
                 elements.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#cbd5e1"), spaceBefore=2, spaceAfter=4))
-            elif clean_para.startswith("•") or clean_para.startswith("-") or clean_para.startswith("1."):
-                # Bullet or list item
-                elements.append(Paragraph(self._clean_text_for_pdf(clean_para), self.styles["GoldenBody"]))
             else:
-                elements.append(Paragraph(self._clean_text_for_pdf(clean_para), self.styles["GoldenBody"]))
+                formatted_para = self._clean_text_for_pdf(clean_para).replace("\n", "<br/>")
+                elements.append(Paragraph(formatted_para, self.styles["GoldenBody"]))
 
         # -------------------------------------------------------------
         # 5. Required Action Steps Checklist

@@ -33,7 +33,8 @@ import {
   fetchCaseDetail, 
   fetchEvidenceExtraction, 
   triggerEvidenceExtraction, 
-  verifyExtractionResult 
+  verifyExtractionResult,
+  getEvidencePreviewUrl
 } from "@/lib/api-client";
 import { formatCurrency, formatDateTime } from "@/lib/utils";
 import { 
@@ -63,8 +64,11 @@ export default function EvidenceExtractionPage() {
   const [isEditing, setIsEditing] = useState(false);
   const [editUtr, setEditUtr] = useState("");
   const [editAmount, setEditAmount] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editTime, setEditTime] = useState("");
   const [editBeneficiaryUpi, setEditBeneficiaryUpi] = useState("");
   const [editBeneficiaryBank, setEditBeneficiaryBank] = useState("");
+  const [imgPreviewError, setImgPreviewError] = useState(false);
 
   // Load case details on mount
   useEffect(() => {
@@ -117,8 +121,11 @@ export default function EvidenceExtractionPage() {
   const syncEditFields = (data: EvidenceExtractionResult) => {
     setEditUtr(data.transaction_info.transaction_id_utr.value || "");
     setEditAmount(data.transaction_info.amount.value ? String(data.transaction_info.amount.value) : "");
+    setEditDate(data.transaction_info.transaction_date.value || "");
+    setEditTime(data.transaction_info.transaction_time.value || "");
     setEditBeneficiaryUpi(data.transaction_info.beneficiary_upi_id.value || "");
     setEditBeneficiaryBank(data.transaction_info.beneficiary_bank.value || "");
+    setImgPreviewError(false);
   };
 
   const handleSelectEvidence = (evId: string) => {
@@ -153,14 +160,23 @@ export default function EvidenceExtractionPage() {
     setStatusMsg(null);
     try {
       const corrections: Record<string, any> = {};
-      if (editUtr !== extraction.transaction_info.transaction_id_utr.value) {
+      if (editUtr !== (extraction.transaction_info.transaction_id_utr.value || "")) {
         corrections["transaction_id_utr"] = editUtr;
       }
-      if (parseFloat(editAmount) !== extraction.transaction_info.amount.value) {
+      if (editAmount && parseFloat(editAmount) !== extraction.transaction_info.amount.value) {
         corrections["amount"] = parseFloat(editAmount);
       }
-      if (editBeneficiaryUpi !== extraction.transaction_info.beneficiary_upi_id.value) {
+      if (editDate !== (extraction.transaction_info.transaction_date.value || "")) {
+        corrections["transaction_date"] = editDate;
+      }
+      if (editTime !== (extraction.transaction_info.transaction_time.value || "")) {
+        corrections["transaction_time"] = editTime;
+      }
+      if (editBeneficiaryUpi !== (extraction.transaction_info.beneficiary_upi_id.value || "")) {
         corrections["beneficiary_upi_id"] = editBeneficiaryUpi;
+      }
+      if (editBeneficiaryBank !== (extraction.transaction_info.beneficiary_bank.value || "")) {
+        corrections["beneficiary_bank"] = editBeneficiaryBank;
       }
 
       const res = await verifyExtractionResult(
@@ -324,27 +340,39 @@ export default function EvidenceExtractionPage() {
               </Badge>
             </CardHeader>
             <CardContent className="p-4 space-y-3">
-              <div className="h-64 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] flex flex-col items-center justify-center p-4 overflow-hidden relative group">
-                {/* Stylized Digital Receipt Representation */}
-                <div className="w-full max-w-xs p-4 rounded-xl bg-white border border-[#DCE7F0] text-center space-y-2 shadow-card">
-                  <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto border border-emerald-300">
-                    <Check className="w-5 h-5" />
+              <div className="h-72 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] flex flex-col items-center justify-center p-2 overflow-hidden relative group">
+                {selectedEvidenceId && !imgPreviewError ? (
+                  <img
+                    src={getEvidencePreviewUrl(caseId, selectedEvidenceId, token)}
+                    alt={extraction?.evidence_file_name || "Evidence Screenshot"}
+                    onError={() => setImgPreviewError(true)}
+                    className="max-h-full max-w-full object-contain rounded-lg"
+                  />
+                ) : (
+                  <div className="w-full max-w-xs p-4 rounded-xl bg-white border border-[#DCE7F0] text-center space-y-2 shadow-card">
+                    <div className="w-10 h-10 rounded-full bg-[#E1F1FB] text-[#172F4D] flex items-center justify-center mx-auto border border-[#DCE7F0]">
+                      <FileText className="w-5 h-5" />
+                    </div>
+                    <p className="text-xs text-[#71849A] font-semibold">
+                      {extraction?.evidence_file_name || "Preserved Evidence"}
+                    </p>
+                    <p className="text-xl font-extrabold text-[#172F4D] font-mono">
+                      {extraction?.transaction_info.amount.value != null
+                        ? formatCurrency(extraction.transaction_info.amount.value)
+                        : "Not found in uploaded evidence"}
+                    </p>
+                    <p className="text-[11px] text-[#172F4D] font-mono truncate font-medium">
+                      Payee VPA: {extraction?.transaction_info.beneficiary_upi_id.value || "Not found in uploaded evidence"}
+                    </p>
+                    <div className="pt-2 border-t border-[#DCE7F0] text-[10px] text-[#71849A] font-mono">
+                      UTR: {extraction?.transaction_info.transaction_id_utr.value || "Not found in uploaded evidence"}
+                    </div>
                   </div>
-                  <p className="text-xs text-[#71849A] font-semibold">Transaction Successful</p>
-                  <p className="text-2xl font-extrabold text-[#172F4D] font-mono">
-                    {formatCurrency(extraction?.transaction_info.amount.value || 24500)}
-                  </p>
-                  <p className="text-[11px] text-[#172F4D] font-mono truncate font-medium">
-                    To: {extraction?.transaction_info.beneficiary_upi_id.value || "rewards.claim77@ybl"}
-                  </p>
-                  <div className="pt-2 border-t border-[#DCE7F0] text-[10px] text-[#71849A] font-mono">
-                    UTR: {extraction?.transaction_info.transaction_id_utr.value || "412890563412"}
-                  </div>
-                </div>
+                )}
               </div>
 
               <p className="text-[11px] text-[#71849A] text-center">
-                Visual Inspection: Authenticated encrypted file streamed from private vault.
+                Visual Inspection: Original screenshot preserved in private case vault.
               </p>
             </CardContent>
           </Card>
@@ -406,8 +434,8 @@ export default function EvidenceExtractionPage() {
                       extraction?.transaction_info.transaction_id_utr.confidence || 0.98
                     )}
                   </div>
-                  <p className="font-mono font-extrabold text-[#172F4D] text-lg">
-                    {extraction?.transaction_info.transaction_id_utr.value || "Not Found"}
+                  <p className="font-mono font-extrabold text-[#172F4D] text-base">
+                    {extraction?.transaction_info.transaction_id_utr.value || "Not found in uploaded evidence"}
                   </p>
                   <p className="text-[10px] text-[#71849A] font-mono">
                     Source: {extraction?.transaction_info.transaction_id_utr.source}
@@ -419,14 +447,14 @@ export default function EvidenceExtractionPage() {
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-[#71849A] font-semibold">Transaction Amount</span>
                     {getConfidenceBadge(
-                      extraction?.transaction_info.amount.confidence_level || "HIGH",
-                      extraction?.transaction_info.amount.confidence || 0.98
+                      extraction?.transaction_info.amount.confidence_level || "NOT_FOUND",
+                      extraction?.transaction_info.amount.confidence || 0
                     )}
                   </div>
-                  <p className="font-mono font-extrabold text-red-600 text-lg">
-                    {extraction?.transaction_info.amount.value 
-                      ? formatCurrency(extraction.transaction_info.amount.value) 
-                      : "Not Found"}
+                  <p className="font-mono font-extrabold text-red-600 text-base">
+                    {extraction?.transaction_info.amount.value != null
+                      ? formatCurrency(extraction.transaction_info.amount.value)
+                      : "Not found in uploaded evidence"}
                   </p>
                   <p className="text-[10px] text-[#71849A] font-mono">
                     Source: {extraction?.transaction_info.amount.source}
@@ -436,17 +464,17 @@ export default function EvidenceExtractionPage() {
                 {/* Beneficiary VPA */}
                 <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-[#71849A] font-semibold">Beneficiary (Fraudster VPA)</span>
+                    <span className="text-xs text-[#71849A] font-semibold">Payee / Beneficiary UPI ID</span>
                     {getConfidenceBadge(
-                      extraction?.transaction_info.beneficiary_upi_id.confidence_level || "HIGH",
-                      extraction?.transaction_info.beneficiary_upi_id.confidence || 0.97
+                      extraction?.transaction_info.beneficiary_upi_id.confidence_level || "NOT_FOUND",
+                      extraction?.transaction_info.beneficiary_upi_id.confidence || 0
                     )}
                   </div>
                   <p className="font-mono font-bold text-[#172F4D] text-sm truncate">
-                    {extraction?.transaction_info.beneficiary_upi_id.value || "Not Found"}
+                    {extraction?.transaction_info.beneficiary_upi_id.value || "Not found in uploaded evidence"}
                   </p>
                   <p className="text-[10px] text-[#71849A] font-medium">
-                    Bank: {extraction?.transaction_info.beneficiary_bank.value || "YES BANK"}
+                    Bank: {extraction?.transaction_info.beneficiary_bank.value || "Not found in uploaded evidence"}
                   </p>
                 </div>
 
@@ -455,29 +483,32 @@ export default function EvidenceExtractionPage() {
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-[#71849A] font-semibold">Sender Account (Victim)</span>
                     {getConfidenceBadge(
-                      extraction?.transaction_info.sender_upi_id.confidence_level || "HIGH",
-                      extraction?.transaction_info.sender_upi_id.confidence || 0.91
+                      extraction?.transaction_info.sender_upi_id.confidence_level || "NOT_FOUND",
+                      extraction?.transaction_info.sender_upi_id.confidence || 0
                     )}
                   </div>
                   <p className="font-mono font-bold text-[#172F4D] text-sm truncate">
-                    {extraction?.transaction_info.sender_upi_id.value || "victim.user@okaxis"}
+                    {extraction?.transaction_info.sender_upi_id.value || "Not found in uploaded evidence"}
                   </p>
                   <p className="text-[10px] text-[#71849A]">
-                    Bank: {extraction?.transaction_info.sender_bank.value || "Axis Bank"}
+                    Bank: {extraction?.transaction_info.sender_bank.value || "Not found in uploaded evidence"}
                   </p>
                 </div>
 
                 {/* Date & Time */}
                 <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] space-y-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-[#71849A] font-semibold">Debit Date & Time</span>
+                    <span className="text-xs text-[#71849A] font-semibold">Transaction Date &amp; Time</span>
                     {getConfidenceBadge(
-                      extraction?.transaction_info.transaction_date.confidence_level || "HIGH",
-                      extraction?.transaction_info.transaction_date.confidence || 0.95
+                      extraction?.transaction_info.transaction_date.confidence_level || "NOT_FOUND",
+                      extraction?.transaction_info.transaction_date.confidence || 0
                     )}
                   </div>
                   <p className="font-mono text-[#172F4D] text-xs">
-                    {extraction?.transaction_info.transaction_date.value} • {extraction?.transaction_info.transaction_time.value || "09:14 PM"}
+                    Date: {extraction?.transaction_info.transaction_date.value || "Not found in uploaded evidence"}
+                  </p>
+                  <p className="font-mono text-[#172F4D] text-xs">
+                    Time: {extraction?.transaction_info.transaction_time.value || "Not found in uploaded evidence"}
                   </p>
                 </div>
 
@@ -486,12 +517,12 @@ export default function EvidenceExtractionPage() {
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-[#71849A] font-semibold">Payment App</span>
                     {getConfidenceBadge(
-                      extraction?.transaction_info.app_used.confidence_level || "HIGH",
-                      extraction?.transaction_info.app_used.confidence || 0.99
+                      extraction?.transaction_info.app_used.confidence_level || "NOT_FOUND",
+                      extraction?.transaction_info.app_used.confidence || 0
                     )}
                   </div>
                   <p className="font-semibold text-[#172F4D] text-xs">
-                    {extraction?.transaction_info.app_used.value || "PhonePe"}
+                    {extraction?.transaction_info.app_used.value || "Not found in uploaded evidence"}
                   </p>
                 </div>
               </div>
@@ -615,8 +646,28 @@ export default function EvidenceExtractionPage() {
                         className="w-full px-2.5 py-1.5 rounded bg-white border border-[#DCE7F0] text-red-600 font-mono text-xs focus:outline-none focus:border-[#172F4D]"
                       />
                     </div>
+                    <div>
+                      <label className="text-[11px] text-[#71849A] block mb-1 font-semibold">Transaction Date:</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. 18 Dec 2026"
+                        value={editDate}
+                        onChange={(e) => setEditDate(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded bg-white border border-[#DCE7F0] text-[#172F4D] font-mono text-xs focus:outline-none focus:border-[#172F4D]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-[#71849A] block mb-1 font-semibold">Transaction Time:</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. 05:30 PM"
+                        value={editTime}
+                        onChange={(e) => setEditTime(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded bg-white border border-[#DCE7F0] text-[#172F4D] font-mono text-xs focus:outline-none focus:border-[#172F4D]"
+                      />
+                    </div>
                     <div className="sm:col-span-2">
-                      <label className="text-[11px] text-[#71849A] block mb-1 font-semibold">Beneficiary Fraudster VPA:</label>
+                      <label className="text-[11px] text-[#71849A] block mb-1 font-semibold">Payee / Beneficiary UPI ID:</label>
                       <input
                         type="text"
                         value={editBeneficiaryUpi}

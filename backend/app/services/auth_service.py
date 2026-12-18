@@ -8,6 +8,7 @@ from app.schemas.auth import UserProfile, UserRegisterRequest, UserLoginRequest,
 from app.db.supabase_client import db_manager
 
 USER_STORE_FILE = Path(__file__).resolve().parent.parent.parent / "uploads" / "users_store.json"
+TOKEN_STORE_FILE = Path(__file__).resolve().parent.parent.parent / "uploads" / "tokens_store.json"
 
 
 class AuthService:
@@ -17,6 +18,7 @@ class AuthService:
         self._mock_tokens: Dict[str, str] = {}
         self._seed_demo_user()
         self._load_users_from_disk()
+        self._load_tokens_from_disk()
 
     def _hash_password(self, password: str) -> str:
         return hashlib.sha256(password.encode("utf-8")).hexdigest()
@@ -73,6 +75,24 @@ class AuthService:
                         }
         except Exception as e:
             print(f"[AuthService] Could not load users: {e}")
+
+    def _save_tokens_to_disk(self):
+        try:
+            TOKEN_STORE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with open(TOKEN_STORE_FILE, "w", encoding="utf-8") as f:
+                json.dump(self._mock_tokens, f, indent=2)
+        except Exception as e:
+            print(f"[AuthService] Could not persist tokens: {e}")
+
+    def _load_tokens_from_disk(self):
+        try:
+            if TOKEN_STORE_FILE.exists():
+                with open(TOKEN_STORE_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    self._mock_tokens.update(data)
+        except Exception as e:
+            print(f"[AuthService] Could not load tokens: {e}")
 
     def register(self, req: UserRegisterRequest) -> UserProfile:
         email = req.email.strip().lower()
@@ -137,6 +157,7 @@ class AuthService:
 
         token = f"gh_token_{uuid.uuid4().hex}"
         self._mock_tokens[token] = email
+        self._save_tokens_to_disk()
         return {
             "access_token": token,
             "token_type": "bearer",

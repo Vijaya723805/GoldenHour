@@ -20,12 +20,17 @@ import {
   AlertOctagon,
   Bot,
   Info,
-  Hash
+  Hash,
+  UploadCloud,
+  Sparkles,
+  Eye
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
+import { GoldenHourTimer } from "@/components/dashboard/golden-hour-timer";
+import { parseExtractedDateTimeToLocalInput, localInputToUtcIso } from "@/lib/datetime";
 import { useAuth } from "@/context/auth-context";
 import { useLanguage } from "@/context/language-context";
 import {
@@ -35,12 +40,18 @@ import {
   updateCaseTrackingStatus,
   addFollowUpNote,
   toggleChecklistItem,
-  getComplaintPdfDownloadUrl
+  getComplaintPdfDownloadUrl,
+  uploadCaseEvidence,
+  triggerEvidenceExtraction,
+  verifyExtractionResult,
+  confirmCaseDetails,
+  generateCaseComplaints
 } from "@/lib/api-client";
 import {
   CaseTrackingDetail,
   EmergencyDashboardData,
-  TrackingStatus
+  TrackingStatus,
+  EvidenceExtractionResult
 } from "@/types";
 
 export default function CaseTrackingPage() {
@@ -48,7 +59,7 @@ export default function CaseTrackingPage() {
   const router = useRouter();
   const caseId = params?.caseId as string;
   const { token } = useAuth();
-  const { t, formatCurrency, formatDateTime } = useLanguage();
+  const { language, t, formatCurrency, formatDateTime } = useLanguage();
 
   const [activeTab, setActiveTab] = useState<"checklist" | "timeline" | "references" | "notes" | "documents" | "links">("checklist");
   const [tracking, setTracking] = useState<CaseTrackingDetail | null>(null);
@@ -73,6 +84,159 @@ export default function CaseTrackingPage() {
   const [newNoteText, setNewNoteText] = useState("");
   const [noteCategory, setNoteCategory] = useState("Bank Call");
   const [isAddingNote, setIsAddingNote] = useState(false);
+
+  // R1 Screenshot-to-Complaint Pack inline workflow inside Case Details
+  const [showR1Panel, setShowR1Panel] = useState(false);
+  const [r1Uploading, setR1Uploading] = useState(false);
+  const [r1Generating, setR1Generating] = useState(false);
+  const [r1ElapsedSec, setR1ElapsedSec] = useState(0);
+  const [r1LastDurationSec, setR1LastDurationSec] = useState<number | null>(null);
+  const [r1Extraction, setR1Extraction] = useState<EvidenceExtractionResult | null>(null);
+  const [r1Utr, setR1Utr] = useState("");
+  const [r1Amount, setR1Amount] = useState("");
+  const [r1Date, setR1Date] = useState("");
+  const [r1Time, setR1Time] = useState("");
+  const [r1Vpa, setR1Vpa] = useState("");
+  const [r1LocalTs, setR1LocalTs] = useState("");
+
+  useEffect(() => {
+    if (!r1Uploading && !r1Generating) return;
+    const t0 = performance.now();
+    const id = setInterval(() => {
+      setR1ElapsedSec(Number(((performance.now() - t0) / 1000).toFixed(1)));
+    }, 100);
+    return () => clearInterval(id);
+  }, [r1Uploading, r1Generating]);
+
+  const handleR1UploadScreenshot = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !caseId) return;
+    setR1Uploading(true);
+    const t0 = performance.now();
+    try {
+      const upRes = await uploadCaseEvidence(caseId, file, "UPI_RECEIPT", "UPI payment screenshot uploaded for R1 extraction", token);
+      if (!upRes.success || !upRes.data) {
+        throw new Error(upRes.error?.message || "Failed to upload screenshot.");
+      }
+      const extRes = await triggerEvidenceExtraction(caseId, upRes.data.id, token);
+      if (!extRes.success || !extRes.data) {
+        throw new Error(extRes.error?.message || "Failed to extract transaction details.");
+      }
+      const ext = extRes.data;
+      setR1Extraction(ext);
+      setR1Utr(ext.transaction_info.transaction_id_utr.value || "");
+      setR1Amount(
+        ext.transaction_info.amount.value != null
+          ? String(ext.transaction_info.amount.value)
+          : tracking?.amount_lost
+          ? String(tracking.amount_lost)
+          : ""
+      );
+      setR1Date(ext.transaction_info.transaction_date.value || "");
+      setR1Time(ext.transaction_info.transaction_time.value || "");
+      setR1Vpa(ext.transaction_info.beneficiary_upi_id.value || "");
+      const parsedLocal = parseExtractedDateTimeToLocalInput(
+        ext.transaction_info.transaction_date.value,
+        ext.transaction_info.transaction_time.value
+      );
+      if (parsedLocal) {
+        setR1LocalTs(parsedLocal);
+      } else if (tracking?.incident_timestamp_utc) {
+        // Leave existing confirmed timestamp if extraction didn't yield one, never invent now()
+      } else {
+        setR1LocalTs("");
+      }
+      setShowR1Panel(true);
+      setR1ElapsedSec(Number(((performance.now() - t0) / 1000).toFixed(2)));
+      showNotification("success", "Screenshot preserved & 5 mandatory fields extracted. Please review and confirm.");
+    } catch (err: any) {
+      showNotification("error", err.message || "Screenshot upload/extraction failed.");
+    } finally {
+      setR1Uploading(false);
+    }
+  };
+
+  const handleR1ConfirmAndGeneratePack = async () => {
+    if (!caseId) return;
+    const amtNum = parseFloat(r1Amount);
+    if (Number.isNaN(amtNum) || amtNum <= 0) {
+      showNotification("error", "Please confirm a valid amount defrauded (INR) before generating the complaint pack.");
+      return;
+    }
+
+    setR1Generating(true);
+    const t0 = performance.now();
+    try {
+      if (r1Extraction) {
+        await verifyExtractionResult(
+          caseId,
+          r1Extraction.evidence_id,
+          {
+            user_verified: true,
+            corrections: {
+              transaction_id_utr: r1Utr.trim() || undefined,
+              amount: amtNum,
+              transaction_date: r1Date.trim() || undefined,
+              transaction_time: r1Time.trim() || undefined,
+              beneficiary_upi_id: r1Vpa.trim() || undefined,
+            },
+          },
+          token
+        );
+      }
+
+      let utcIso: string | undefined = undefined;
+      if (r1LocalTs) {
+        utcIso = localInputToUtcIso(r1LocalTs);
+      }
+
+      const confRes = await confirmCaseDetails(
+        caseId,
+        {
+          transaction_id_utr: r1Utr.trim() || null,
+          amount_lost: amtNum,
+          transaction_date: r1Date.trim() || null,
+          transaction_time: r1Time.trim() || null,
+          beneficiary_upi_id: r1Vpa.trim() || null,
+          incident_timestamp_utc: utcIso,
+          incident_timestamp_confirmed: Boolean(utcIso),
+          extraction_confirmed: true,
+        },
+        token
+      );
+      if (!confRes.success) {
+        throw new Error(confRes.error?.message || "Failed to confirm extracted case details.");
+      }
+
+      const genRes = await generateCaseComplaints(caseId, language || "en", true, token);
+      if (!genRes.success || !genRes.data) {
+        throw new Error(genRes.error?.message || "Failed to generate complaint pack.");
+      }
+
+      const docs = genRes.data.documents || {};
+      const required = [
+        "HELPLINE_1930_SCRIPT",
+        "CYBERCRIME_PORTAL_DRAFT",
+        "BANK_FRAUD_COMPLAINT",
+        "BANK_FREEZE_REQUEST",
+        "SUPPORTING_EVIDENCE_SUMMARY",
+      ];
+      const missing = required.filter((k) => !docs[k]);
+      if (missing.length > 0) {
+        throw new Error(`Complaint pack incomplete (missing: ${missing.join(", ")})`);
+      }
+
+      const elapsed = Number(((performance.now() - t0) / 1000).toFixed(2));
+      setR1LastDurationSec(elapsed);
+      await loadCaseData();
+      setActiveTab("documents");
+      showNotification("success", `All 5 complaint pack documents generated and saved in ${elapsed}s! See Documents Ready.`);
+    } catch (err: any) {
+      showNotification("error", err.message || "Failed to confirm and generate complaint pack.");
+    } finally {
+      setR1Generating(false);
+    }
+  };
 
   const loadCaseData = async () => {
     if (!caseId) return;
@@ -306,6 +470,158 @@ export default function CaseTrackingPage() {
           {feedbackMessage.text}
         </Alert>
       )}
+
+      {/* Live R1.4 Golden Hour Countdown Timer */}
+      <GoldenHourTimer
+        caseNumber={tracking.case_number}
+        incidentTimestampUtc={tracking.incident_timestamp_utc}
+        incidentTimestampConfirmed={tracking.incident_timestamp_confirmed}
+        onConfirmTimestamp={async (utcIso) => {
+          const res = await confirmCaseDetails(
+            caseId,
+            { incident_timestamp_utc: utcIso, incident_timestamp_confirmed: true },
+            token
+          );
+          if (!res.success || !res.data) {
+            throw new Error(res.error?.message || "Failed to save confirmed incident timestamp.");
+          }
+          await loadCaseData();
+          showNotification("success", "Confirmed incident timestamp saved (UTC). Golden Hour countdown updated.");
+        }}
+      />
+
+      {/* R1 Screenshot-to-Complaint Pack Workflow Card */}
+      <Card className="border-[#DCE7F0] bg-white shadow-card overflow-hidden">
+        <CardHeader className="py-3.5 px-5 bg-[#F1F6FB] border-b border-[#DCE7F0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Sparkles className="w-4 h-4 text-[#172F4D]" />
+            <div>
+              <CardTitle className="text-sm font-bold text-[#172F4D]">
+                Screenshot to Complaint Pack (R1 Workflow)
+              </CardTitle>
+              <CardDescription className="text-xs text-[#71849A]">
+                Upload a UPI screenshot &rarr; Review &amp; confirm 5 extracted fields &rarr; Auto-generate all 5 documents in &lt;60s.
+              </CardDescription>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {r1LastDurationSec !== null && (
+              <Badge variant="success" className="font-mono text-[10px]">
+                Pack Ready in {r1LastDurationSec}s
+              </Badge>
+            )}
+            <label className="cursor-pointer">
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/jpg,image/webp,application/pdf"
+                className="hidden"
+                onChange={handleR1UploadScreenshot}
+                disabled={r1Uploading || r1Generating}
+              />
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#172F4D] hover:bg-[#1D3B60] text-white text-xs font-bold shadow-xs">
+                {r1Uploading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <UploadCloud className="w-3.5 h-3.5" />}
+                {r1Uploading ? `Extracting (${r1ElapsedSec}s)...` : "Upload UPI Screenshot"}
+              </span>
+            </label>
+            {r1Extraction && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowR1Panel((v) => !v)}
+                className="text-xs bg-white border-[#DCE7F0]"
+              >
+                {showR1Panel ? "Hide Review" : "Review Extracted"}
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+
+        {showR1Panel && r1Extraction && (
+          <CardContent className="p-5 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-[#71849A] uppercase mb-1">1. UTR / Txn ID</label>
+                <input
+                  type="text"
+                  value={r1Utr}
+                  onChange={(e) => setR1Utr(e.target.value)}
+                  placeholder="Not found in uploaded evidence"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#F1F6FB] border border-[#DCE7F0] text-xs font-mono text-[#172F4D]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#71849A] uppercase mb-1">2. Amount Defrauded (₹) *</label>
+                <input
+                  type="number"
+                  min="1"
+                  step="any"
+                  value={r1Amount}
+                  onChange={(e) => setR1Amount(e.target.value)}
+                  placeholder="Enter amount"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#F1F6FB] border border-[#DCE7F0] text-xs font-mono font-bold text-red-600"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#71849A] uppercase mb-1">3. Transaction Date</label>
+                <input
+                  type="text"
+                  value={r1Date}
+                  onChange={(e) => setR1Date(e.target.value)}
+                  placeholder="Not found in uploaded evidence"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#F1F6FB] border border-[#DCE7F0] text-xs font-mono text-[#172F4D]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#71849A] uppercase mb-1">4. Transaction Time</label>
+                <input
+                  type="text"
+                  value={r1Time}
+                  onChange={(e) => setR1Time(e.target.value)}
+                  placeholder="Not found in uploaded evidence"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#F1F6FB] border border-[#DCE7F0] text-xs font-mono text-[#172F4D]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-[#71849A] uppercase mb-1">5. Payee UPI ID / VPA</label>
+                <input
+                  type="text"
+                  value={r1Vpa}
+                  onChange={(e) => setR1Vpa(e.target.value)}
+                  placeholder="Not found in uploaded evidence"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#F1F6FB] border border-[#DCE7F0] text-xs font-mono text-[#172F4D]"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-2 border-t border-[#DCE7F0]">
+              <div>
+                <label className="block text-[11px] font-bold text-[#172F4D] mb-1">
+                  Confirm Incident Timestamp (Local Time for Golden Hour Timer)
+                </label>
+                <input
+                  type="datetime-local"
+                  value={r1LocalTs}
+                  onChange={(e) => setR1LocalTs(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg bg-[#F1F6FB] border border-[#DCE7F0] text-xs font-mono text-[#172F4D]"
+                />
+              </div>
+
+              <Button
+                type="button"
+                onClick={handleR1ConfirmAndGeneratePack}
+                isLoading={r1Generating}
+                className="bg-[#172F4D] hover:bg-[#1D3B60] text-white font-bold text-xs px-5 py-2.5 gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                {r1Generating
+                  ? `Generating 5 Documents (${r1ElapsedSec}s)...`
+                  : "Confirm & Generate Complete 5-Doc Complaint Pack"}
+              </Button>
+            </div>
+          </CardContent>
+        )}
+      </Card>
 
       {/* Case Summary Overview Bar */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -733,12 +1049,39 @@ export default function CaseTrackingPage() {
       {/* TAB 5: DOCUMENTS READY */}
       {activeTab === "documents" && (
         <div className="space-y-6 animate-fadeIn">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-4 rounded-xl bg-[#E1F1FB] border border-[#DCE7F0]">
+            <div>
+              <h3 className="text-sm font-bold text-[#172F4D]">
+                Documents Ready ({tracking.ready_documents.length} / 5 Complete Complaint Pack)
+              </h3>
+              <p className="text-xs text-[#71849A]">
+                All generated documents are saved against this case. Preview, edit, or download official PDFs below.
+                {tracking.complaint_pack_generation_ms
+                  ? ` Latest generation time: ${(tracking.complaint_pack_generation_ms / 1000).toFixed(2)}s.`
+                  : ""}
+              </p>
+            </div>
+            <Link href={`/dashboard/cases/${caseId}/complaints`}>
+              <Button variant="outline" size="sm" className="text-xs bg-white border-[#DCE7F0] text-[#172F4D] font-bold">
+                Open Full Complaint Studio
+              </Button>
+            </Link>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {tracking.ready_documents.map((doc) => (
               <Card key={doc.doc_type} className="p-5 flex flex-col justify-between space-y-4 border-[#DCE7F0] bg-white shadow-card">
                 <div className="space-y-2">
-                  <h4 className="font-bold text-[#172F4D] text-sm">{doc.title}</h4>
+                  <div className="flex items-start justify-between gap-2">
+                    <h4 className="font-bold text-[#172F4D] text-sm">{doc.title}</h4>
+                    <Badge variant="success" className="text-[10px] shrink-0">
+                      {doc.status || "Ready"}
+                    </Badge>
+                  </div>
                   <p className="text-xs text-[#71849A] leading-relaxed">{doc.description}</p>
+                  <p className="text-[10px] font-mono text-[#71849A]">
+                    Generated: {doc.generated_at ? formatDateTime(doc.generated_at) : "Available on demand"}
+                  </p>
                 </div>
 
                 <div className="pt-3 border-t border-[#DCE7F0] flex items-center justify-between gap-3">
@@ -749,7 +1092,7 @@ export default function CaseTrackingPage() {
                   </Link>
 
                   <a
-                    href={getComplaintPdfDownloadUrl(caseId, doc.doc_type, "en")}
+                    href={getComplaintPdfDownloadUrl(caseId, doc.doc_type, language || "en", token)}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
