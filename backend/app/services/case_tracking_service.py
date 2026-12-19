@@ -2,7 +2,7 @@ import uuid
 import json
 from urllib.parse import quote
 from pathlib import Path
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Optional, Any
 
 from app.core.config import settings
@@ -226,9 +226,23 @@ DEFAULT_OFFICIAL_LINKS = [
 ]
 
 
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _ensure_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    if isinstance(dt, str):
+        dt = datetime.fromisoformat(dt.replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        return dt.astimezone(timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
 def create_default_checklist(case_id: str, start_time: Optional[datetime] = None) -> List[EmergencyChecklistItem]:
     """Generates the official 3-stage guided emergency checklist in strict execution order."""
-    base_start = start_time or datetime.now()
+    base_start = _ensure_utc(start_time) or _utcnow()
     sla_mins = settings.STEP_REMINDER_MINUTES
     return [
         # STAGE 1: WITHIN 10 MINUTES
@@ -433,57 +447,71 @@ class CaseTrackingService:
                 with open(TRACKING_STORE_FILE, "r", encoding="utf-8") as f:
                     data = json.load(f)
                 for cid, detail_data in data.items():
-                    for dt_field in [
-                        "created_at",
-                        "updated_at",
-                        "submission_confirmed_at",
-                        "complaint_status_updated_at",
-                        "bank_email_sent_at",
-                    ]:
-                        if isinstance(detail_data.get(dt_field), str):
-                            detail_data[dt_field] = datetime.fromisoformat(detail_data[dt_field])
-                    for idx, item in enumerate(detail_data.get("checklist_items", [])):
-                        for idt in ("completed_at", "started_at", "due_at", "reminder_sent_at"):
-                            if isinstance(item.get(idt), str):
-                                item[idt] = datetime.fromisoformat(item[idt])
-                        if not item.get("step_order"):
-                            item["step_order"] = idx + 1
-                        if not item.get("core_action_key"):
-                            item["core_action_key"] = CORE_ACTION_KEY_BY_ID.get(item.get("id", ""))
-                        # Normalize legacy titles to match prescribed checklist wording
-                        if item.get("id") == "chk_10m_bank" and item.get("title") == "Inform the bank through official channels.":
-                            item["title"] = "Inform the bank through its official channels."
-                            item["action_url"] = "#bank-email-draft"
-                            item["action_label"] = "Draft Bank Alert Email"
-                        elif item.get("id") == "chk_1h_save_ref" and item.get("title") == "Save complaint acknowledgement details.":
-                            item["title"] = "Save acknowledgement and reference numbers."
-                        elif item.get("id") == "chk_24h_status_check" and item.get("title") == "Check complaint status.":
-                            item["title"] = "Check complaint status through official channels."
-                        elif item.get("id") == "chk_24h_ack_details" and item.get("title") == "Keep acknowledgement details safely.":
-                            item["title"] = "Keep complaint acknowledgement details safely."
-                        elif item.get("id") == "chk_24h_preserve_extra" and item.get("title") == "Preserve additional evidence.":
-                            item["title"] = "Preserve all additional evidence."
-                    for event in detail_data.get("timeline", []):
-                        if isinstance(event.get("timestamp"), str):
-                            event["timestamp"] = datetime.fromisoformat(event["timestamp"])
-                    for note in detail_data.get("follow_up_notes", []):
-                        if isinstance(note.get("created_at"), str):
-                            note["created_at"] = datetime.fromisoformat(note["created_at"])
-                        if isinstance(note.get("updated_at"), str):
-                            note["updated_at"] = datetime.fromisoformat(note["updated_at"])
-                    for hist in detail_data.get("status_history", []):
-                        if isinstance(hist.get("updated_at"), str):
-                            hist["updated_at"] = datetime.fromisoformat(hist["updated_at"])
-                    detail = CaseTrackingDetail(**detail_data)
-                    self._sync_step_states(detail, evaluate_reminders=False)
-                    self._tracking_store[cid] = detail
+                    try:
+                        for dt_field in [
+                            "created_at",
+                            "updated_at",
+                            "submission_confirmed_at",
+                            "complaint_status_updated_at",
+                            "bank_email_sent_at",
+                        ]:
+                            if isinstance(detail_data.get(dt_field), str):
+                                detail_data[dt_field] = _ensure_utc(
+                                    datetime.fromisoformat(detail_data[dt_field].replace("Z", "+00:00"))
+                                )
+                        for idx, item in enumerate(detail_data.get("checklist_items", [])):
+                            for idt in ("completed_at", "started_at", "due_at", "reminder_sent_at"):
+                                if isinstance(item.get(idt), str):
+                                    item[idt] = _ensure_utc(
+                                        datetime.fromisoformat(item[idt].replace("Z", "+00:00"))
+                                    )
+                            if not item.get("step_order"):
+                                item["step_order"] = idx + 1
+                            if not item.get("core_action_key"):
+                                item["core_action_key"] = CORE_ACTION_KEY_BY_ID.get(item.get("id", ""))
+                            if item.get("id") == "chk_10m_bank" and item.get("title") == "Inform the bank through official channels.":
+                                item["title"] = "Inform the bank through its official channels."
+                                item["action_url"] = "#bank-email-draft"
+                                item["action_label"] = "Draft Bank Alert Email"
+                            elif item.get("id") == "chk_1h_save_ref" and item.get("title") == "Save complaint acknowledgement details.":
+                                item["title"] = "Save acknowledgement and reference numbers."
+                            elif item.get("id") == "chk_24h_status_check" and item.get("title") == "Check complaint status.":
+                                item["title"] = "Check complaint status through official channels."
+                            elif item.get("id") == "chk_24h_ack_details" and item.get("title") == "Keep acknowledgement details safely.":
+                                item["title"] = "Keep complaint acknowledgement details safely."
+                            elif item.get("id") == "chk_24h_preserve_extra" and item.get("title") == "Preserve additional evidence.":
+                                item["title"] = "Preserve all additional evidence."
+                        for event in detail_data.get("timeline", []):
+                            if isinstance(event.get("timestamp"), str):
+                                event["timestamp"] = _ensure_utc(
+                                    datetime.fromisoformat(event["timestamp"].replace("Z", "+00:00"))
+                                )
+                        for note in detail_data.get("follow_up_notes", []):
+                            if isinstance(note.get("created_at"), str):
+                                note["created_at"] = _ensure_utc(
+                                    datetime.fromisoformat(note["created_at"].replace("Z", "+00:00"))
+                                )
+                            if isinstance(note.get("updated_at"), str):
+                                note["updated_at"] = _ensure_utc(
+                                    datetime.fromisoformat(note["updated_at"].replace("Z", "+00:00"))
+                                )
+                        for hist in detail_data.get("status_history", []):
+                            if isinstance(hist.get("updated_at"), str):
+                                hist["updated_at"] = _ensure_utc(
+                                    datetime.fromisoformat(hist["updated_at"].replace("Z", "+00:00"))
+                                )
+                        detail = CaseTrackingDetail(**detail_data)
+                        self._sync_step_states(detail, evaluate_reminders=False)
+                        self._tracking_store[cid] = detail
+                    except Exception as item_exc:
+                        print(f"[CaseTrackingService] Skipping corrupted tracking entry '{cid}': {item_exc}")
         except Exception as e:
             print(f"[CaseTrackingService] Could not load tracking store: {e}")
 
 
     def _seed_demo_tracking(self):
         """Pre-populates realistic tracking history for demo cases."""
-        now = datetime.now()
+        now = _utcnow()
 
         # Seed Tracking for Demo Case 101 (Active Golden Hour incident)
         chk_101 = create_default_checklist("case_101", start_time=now - timedelta(minutes=45))
@@ -780,23 +808,28 @@ class CaseTrackingService:
         )
 
     def _get_or_create_tracking(self, case_id: str, victim_id: str) -> CaseTrackingDetail:
-        """Retrieves tracking detail or initializes a fresh record for any case."""
+        """Retrieves tracking detail or initializes a fresh record for any case owned by victim_id."""
         if case_id in self._tracking_store:
-            return self._tracking_store[case_id]
+            existing = self._tracking_store[case_id]
+            if existing.victim_id == victim_id:
+                return existing
 
-        # Retrieve underlying case details
+        # Retrieve underlying case details scoped strictly to victim_id
         case = dashboard_service.get_case_detail(case_id, victim_id)
-        case_number = case.case_number if case else f"GH-2024-{case_id[:4]}"
-        title = case.title if case else "UPI Fraud Incident"
-        amount = case.amount_lost if case else 0.0
-        utr = case.transaction_id_utr if case else None
-        vpa = case.beneficiary_upi_id if case else None
-        bank = case.beneficiary_bank if case else "Primary Bank"
-        created_at = case.created_at if case else datetime.now()
-        golden_hour = case.golden_hour_active if case else False
+        if not case:
+            raise ValueError(f"Case '{case_id}' not found or access denied.")
+
+        case_number = case.case_number
+        title = case.title
+        amount = case.amount_lost
+        utr = case.transaction_id_utr
+        vpa = case.beneficiary_upi_id
+        bank = case.beneficiary_bank or "Primary Bank"
+        created_at = _ensure_utc(case.created_at) or _utcnow()
+        golden_hour = case.golden_hour_active
 
         chk = create_default_checklist(case_id, start_time=created_at)
-        now = datetime.now()
+        now = _utcnow()
 
         timeline = [
             TimelineEvent(
@@ -914,18 +947,23 @@ class CaseTrackingService:
         Keeps step ordering, lock flags, 30-min SLA deadlines, and overdue reminders
         consistent with actual timestamps.
         """
-        now = datetime.now()
+        now = _utcnow()
         sla_mins = settings.STEP_REMINDER_MINUTES
         ordered = sorted(tracking.checklist_items, key=lambda x: x.step_order)
 
         active_item: Optional[EmergencyChecklistItem] = None
-        last_completed_at: datetime = tracking.created_at
+        last_completed_at: datetime = _ensure_utc(tracking.created_at) or now
 
         for idx, item in enumerate(ordered):
             if not item.step_order:
                 item.step_order = idx + 1
             if not item.core_action_key:
                 item.core_action_key = CORE_ACTION_KEY_BY_ID.get(item.id)
+
+            item.started_at = _ensure_utc(item.started_at)
+            item.due_at = _ensure_utc(item.due_at)
+            item.completed_at = _ensure_utc(item.completed_at)
+            item.reminder_sent_at = _ensure_utc(item.reminder_sent_at)
 
             if item.is_completed:
                 item.is_locked = False
@@ -939,7 +977,7 @@ class CaseTrackingService:
                     active_item = item
                     item.is_locked = False
                     if item.started_at is None:
-                        item.started_at = last_completed_at or tracking.created_at
+                        item.started_at = last_completed_at or now
                     if item.due_at is None:
                         item.due_at = item.started_at + timedelta(minutes=sla_mins)
                     item.is_overdue = now >= item.due_at
@@ -1044,7 +1082,7 @@ class CaseTrackingService:
         confirm_bank_submitted: Optional[bool] = None
     ) -> CaseTrackingDetail:
         tracking = self.get_case_tracking(case_id, victim_id)
-        now = datetime.now()
+        now = _utcnow()
 
         updated_items = []
         if ncrp_token is not None and ncrp_token.strip():
@@ -1118,7 +1156,7 @@ class CaseTrackingService:
         note: Optional[str] = None
     ) -> CaseTrackingDetail:
         tracking = self.get_case_tracking(case_id, victim_id)
-        now = datetime.now()
+        now = _utcnow()
 
         old_status = tracking.current_status
         tracking.current_status = new_status
@@ -1166,7 +1204,7 @@ class CaseTrackingService:
         follow_up_date: Optional[str] = None
     ) -> CaseTrackingDetail:
         tracking = self.get_case_tracking(case_id, victim_id)
-        now = datetime.now()
+        now = _utcnow()
 
         new_note = FollowUpNote(
             id=str(uuid.uuid4()),
@@ -1203,7 +1241,7 @@ class CaseTrackingService:
         follow_up_date: Optional[str] = None
     ) -> CaseTrackingDetail:
         tracking = self.get_case_tracking(case_id, victim_id)
-        now = datetime.now()
+        now = _utcnow()
 
         target_note = None
         for n in tracking.follow_up_notes:
@@ -1242,7 +1280,7 @@ class CaseTrackingService:
         note_id: str
     ) -> CaseTrackingDetail:
         tracking = self.get_case_tracking(case_id, victim_id)
-        now = datetime.now()
+        now = _utcnow()
 
         initial_len = len(tracking.follow_up_notes)
         tracking.follow_up_notes = [n for n in tracking.follow_up_notes if n.id != note_id]
@@ -1276,7 +1314,7 @@ class CaseTrackingService:
         Preserves complete status history trail.
         """
         tracking = self.get_case_tracking(case_id, victim_id)
-        now = datetime.now()
+        now = _utcnow()
 
         tracking.complaint_status = status
         tracking.complaint_status_updated_at = now
@@ -1317,7 +1355,7 @@ class CaseTrackingService:
     def mark_documents_generated(self, case_id: str, victim_id: str = "user_demo_772"):
         """Automatically updates document preparation checklist tasks upon generation."""
         tracking = self._get_or_create_tracking(case_id, victim_id)
-        now = datetime.now()
+        now = _utcnow()
 
         for it in tracking.checklist_items:
             if it.id in ["chk_1h_share_bank", "chk_24h_ack_details"]:
@@ -1349,7 +1387,7 @@ class CaseTrackingService:
         current_user: Optional[UserProfile] = None,
     ) -> CaseTrackingDetail:
         tracking = self.get_case_tracking(case_id, victim_id, current_user=current_user)
-        now = datetime.now()
+        now = _utcnow()
         ordered = sorted(tracking.checklist_items, key=lambda x: x.step_order)
 
         target_item = next((it for it in ordered if it.id == item_id), None)
@@ -1637,7 +1675,7 @@ class CaseTrackingService:
         """
         draft = self.generate_bank_email_draft(case_id, victim_id, current_user=current_user)
         tracking = self.get_case_tracking(case_id, victim_id, current_user=current_user)
-        now = datetime.now()
+        now = _utcnow()
 
         final_to = (payload.to_email or draft.to_email).strip()
         final_subject = (payload.subject or draft.subject).strip()
@@ -1762,7 +1800,7 @@ class CaseTrackingService:
         if active is None:
             raise ValueError("All checklist steps are already completed for this case.")
 
-        now = datetime.now()
+        now = _utcnow()
         active.started_at = now - timedelta(minutes=minutes)
         active.due_at = active.started_at + timedelta(minutes=settings.STEP_REMINDER_MINUTES)
         active.is_overdue = now >= active.due_at

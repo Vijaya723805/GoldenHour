@@ -1,7 +1,15 @@
 from datetime import datetime
 from typing import List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from enum import Enum
+from app.core.security import (
+    normalize_optional_upi,
+    normalize_optional_utr,
+    validate_finite_amount,
+    validate_optional_date,
+    validate_optional_time,
+    validate_safe_user_text,
+)
 from app.schemas.evidence import EvidenceItem
 
 
@@ -85,6 +93,49 @@ class CreateCaseRequest(BaseModel):
     contact_email: Optional[str] = None
     evidence_ids: Optional[List[str]] = Field(default_factory=list)
 
+    @field_validator("title")
+    @classmethod
+    def _clean_title(cls, v: str) -> str:
+        return validate_safe_user_text(v, "Case title")
+
+    @field_validator("fraud_description")
+    @classmethod
+    def _clean_desc(cls, v: str) -> str:
+        return validate_safe_user_text(v, "Fraud description")
+
+    @field_validator("amount_lost")
+    @classmethod
+    def _check_amount(cls, v: float) -> float:
+        return float(validate_finite_amount(v) or 0.0)
+
+    @field_validator("transaction_id_utr")
+    @classmethod
+    def _check_utr(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_optional_utr(v)
+
+    @field_validator("beneficiary_upi_id", "sender_upi_id")
+    @classmethod
+    def _check_upi(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_optional_upi(v)
+
+    @field_validator("incident_date", "transaction_date", "incident_timestamp_utc")
+    @classmethod
+    def _check_dates(cls, v: Optional[str]) -> Optional[str]:
+        return validate_optional_date(v)
+
+    @field_validator("transaction_time")
+    @classmethod
+    def _check_time(cls, v: Optional[str]) -> Optional[str]:
+        return validate_optional_time(v)
+
+    @field_validator("preferred_language")
+    @classmethod
+    def _check_lang(cls, v: str) -> str:
+        cleaned = (v or "en").strip().lower()
+        if cleaned not in ("en", "te", "hi"):
+            raise ValueError("Unsupported language. Allowed values: en, te, hi.")
+        return cleaned
+
 
 class ConfirmCaseDetailsRequest(BaseModel):
     transaction_id_utr: Optional[str] = None
@@ -96,4 +147,29 @@ class ConfirmCaseDetailsRequest(BaseModel):
     incident_timestamp_utc: Optional[str] = None
     incident_timestamp_confirmed: Optional[bool] = None
     extraction_confirmed: Optional[bool] = None
+
+    @field_validator("amount_lost")
+    @classmethod
+    def _check_amount(cls, v: Optional[float]) -> Optional[float]:
+        return validate_finite_amount(v)
+
+    @field_validator("transaction_id_utr")
+    @classmethod
+    def _check_utr(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_optional_utr(v)
+
+    @field_validator("beneficiary_upi_id")
+    @classmethod
+    def _check_upi(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_optional_upi(v)
+
+    @field_validator("transaction_date", "incident_timestamp_utc")
+    @classmethod
+    def _check_dates(cls, v: Optional[str]) -> Optional[str]:
+        return validate_optional_date(v)
+
+    @field_validator("transaction_time")
+    @classmethod
+    def _check_time(cls, v: Optional[str]) -> Optional[str]:
+        return validate_optional_time(v)
 

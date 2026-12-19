@@ -1,7 +1,13 @@
 from datetime import datetime
-from typing import Optional, List, Dict, Any
-from pydantic import BaseModel, Field
+from typing import Optional, List
+from pydantic import BaseModel, Field, field_validator
 from enum import Enum
+from app.core.security import (
+    normalize_optional_upi,
+    normalize_optional_utr,
+    validate_finite_amount,
+    validate_safe_user_text,
+)
 
 
 class ReportStatus(str, Enum):
@@ -32,6 +38,21 @@ class TransactionSummary(BaseModel):
     beneficiary_bank: Optional[str] = Field(None, description="Fraudster's bank IFSC or name")
     app_used: Optional[str] = Field(None, description="Google Pay, PhonePe, Paytm, BHIM, etc.")
 
+    @field_validator("amount")
+    @classmethod
+    def _check_amount(cls, v: Optional[float]) -> Optional[float]:
+        return validate_finite_amount(v)
+
+    @field_validator("transaction_id_utr")
+    @classmethod
+    def _check_utr(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_optional_utr(v)
+
+    @field_validator("sender_upi_id", "beneficiary_upi_id")
+    @classmethod
+    def _check_upi(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_optional_upi(v)
+
 
 class FraudReportDraftRequest(BaseModel):
     victim_name: str = Field(..., min_length=2, max_length=100)
@@ -42,6 +63,16 @@ class FraudReportDraftRequest(BaseModel):
     category: FraudCategory = FraudCategory.OTHER
     evidence_ids: List[str] = Field(default_factory=list)
     transaction: Optional[TransactionSummary] = None
+
+    @field_validator("victim_name", "victim_bank_name")
+    @classmethod
+    def _clean_names(cls, v: str) -> str:
+        return validate_safe_user_text(v, "Identity field")
+
+    @field_validator("incident_description")
+    @classmethod
+    def _clean_desc(cls, v: str) -> str:
+        return validate_safe_user_text(v, "Incident description")
 
 
 class ComplaintDocument(BaseModel):

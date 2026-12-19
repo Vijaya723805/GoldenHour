@@ -1,52 +1,51 @@
-from typing import List, Optional, Any
-from fastapi import APIRouter, Header, UploadFile, File, Form, HTTPException, status, Response, Query
+from typing import List, Optional
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
+from app.core.rate_limit import rate_limit
+from app.core.rbac import require_victim, require_victim_header_or_query, verify_victim_case_ownership
+from app.schemas.auth import UserProfile
 from app.schemas.common import ApiResponse
 from app.schemas.dashboard import (
-    FraudCaseSummary,
-    FraudCaseDetail,
+    ConfirmCaseDetailsRequest,
     CreateCaseRequest,
-    ConfirmCaseDetailsRequest
+    FraudCaseDetail,
+    FraudCaseSummary,
 )
-from app.schemas.evidence import EvidenceItem, EvidenceCategory
-from app.services.dashboard_service import dashboard_service
-from app.services.storage_service import storage_service
-from app.services.auth_service import auth_service
-from app.services.extraction_service import extraction_service
-from app.services.verification_service import verification_service
+from app.schemas.evidence import EvidenceCategory, EvidenceItem
+from app.services.audit_service import audit_service
 from app.services.case_tracking_service import case_tracking_service
+from app.services.dashboard_service import dashboard_service
+from app.services.extraction_service import extraction_service
+from app.services.storage_service import storage_service
+from app.services.verification_service import verification_service
 
 router = APIRouter()
 
 
-def extract_token(auth_header: Any = None) -> str:
-    if isinstance(auth_header, str):
-        return auth_header.replace("Bearer ", "").strip()
-    return ""
-
-
-@router.post("", response_model=ApiResponse[FraudCaseDetail])
-def create_fraud_case(req: CreateCaseRequest, authorization: Optional[str] = Header(None)):
+@router.post(
+    "",
+    response_model=ApiResponse[FraudCaseDetail],
+    dependencies=[Depends(rate_limit("case_write", "RATE_LIMIT_WRITE_MAX", 60))],
+)
+def create_fraud_case(
+    req: CreateCaseRequest,
+    victim: UserProfile = Depends(require_victim),
+):
     """
-    Creates a new fraud incident case.
-    Associates the case with the authenticated citizen and preserves extracted evidence.
+    Creates a new fraud incident case strictly bound to the authenticated victim.
     """
-    token = extract_token(authorization)
-    user = auth_service.get_current_user(token)
-    victim_id = user.id if user else "user_demo_772"
+    new_case = dashboard_service.create_case(victim.id, req)
 
-    new_case = dashboard_service.create_case(victim_id, req)
-
-    # Run/save extraction against each attached evidence item
     for ev in new_case.evidence_items:
-        ext = extraction_service.extract_evidence(
+        extraction_service.extract_evidence(
             case_id=new_case.id,
             evidence_id=ev.id,
             file_path=ev.storage_path,
             file_name=ev.file_name,
-            category=ev.category.value if hasattr(ev.category, "value") else str(ev.category)
+            category=ev.category.value if hasattr(ev.category, "value") else str(ev.category),
         )
         if req.extraction_confirmed:
             from app.schemas.extraction import UserVerificationRequest
+
             corrections = {}
             if req.transaction_id_utr:
                 corrections["transaction_id_utr"] = req.transaction_id_utr
@@ -62,12 +61,12 @@ def create_fraud_case(req: CreateCaseRequest, authorization: Optional[str] = Hea
                 corrections["beneficiary_bank"] = req.beneficiary_bank
             extraction_service.verify_and_correct_extraction(
                 ev.id,
-                UserVerificationRequest(user_verified=True, corrections=corrections)
+                UserVerificationRequest(user_verified=True, corrections=corrections),
             )
 
-    # Sync verification report if extraction confirmed
     if req.extraction_confirmed:
         from app.schemas.verification import ConfirmVerificationPayload
+
         corrections_v = {}
         if req.transaction_id_utr:
             corrections_v["transaction_id_utr"] = req.transaction_id_utr
@@ -86,22 +85,36 @@ def create_fraud_case(req: CreateCaseRequest, authorization: Optional[str] = Hea
             payload=ConfirmVerificationPayload(
                 is_confirmed=True,
                 user_corrections=corrections_v,
-                citizen_notes="Confirmed during R1 screenshot intake review."
+                citizen_notes="Confirmed during R1 screenshot intake review.",
             ),
-            user_name=user.full_name if user else "Citizen Complainant"
+            user_name=victim.full_name,
         )
 
-    # Trigger R3 pattern clustering & awareness alert evaluation for the newly reported case
     try:
         from app.services.r3_service import r3_service
+
         r3_service.analyze_patterns_and_alerts(persist=True)
     except Exception as exc:
         print(f"[R3] Post-case analysis warning: {exc}")
 
+    audit_service.record_event(
+        actor_user_id=victim.id,
+        actor_role=victim.role.value,
+        action="CASE_CREATED",
+        resource_type="fraud_case",
+        resource_id=new_case.id,
+        result="SUCCESS",
+        metadata={
+            "case_number": new_case.case_number,
+            "category": new_case.fraud_category,
+            "evidence_count": new_case.evidence_count,
+        },
+    )
+
     return ApiResponse(
         success=True,
         message=f"Fraud case '{new_case.case_number}' initialized successfully.",
-        data=new_case
+        data=new_case,
     )
 
 
@@ -109,30 +122,22 @@ def create_fraud_case(req: CreateCaseRequest, authorization: Optional[str] = Hea
 def confirm_case_details(
     case_id: str,
     req: ConfirmCaseDetailsRequest,
-    authorization: Optional[str] = Header(None)
+    victim: UserProfile = Depends(require_victim),
 ):
-    """
-    Confirms or updates extracted transaction details and incident UTC timestamp on a fraud case.
-    """
-    token = extract_token(authorization)
-    user = auth_service.get_current_user(token)
-    victim_id = user.id if user else "user_demo_772"
+    """Confirms or updates extracted transaction details and incident UTC timestamp on victim's own case."""
+    verify_victim_case_ownership(case_id, victim, action_label="CONFIRM_CASE_DETAILS")
 
     try:
-        updated_case = dashboard_service.confirm_case_details(case_id, victim_id, req)
+        updated_case = dashboard_service.confirm_case_details(case_id, victim.id, req)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     if not updated_case:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Case '{case_id}' not found or access denied."
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Case '{case_id}' not found.")
 
-    # Sync to tracking store if initialized
     case_tracking_service.sync_case_metadata(case_id, updated_case)
 
-    # Sync to verification report
     from app.schemas.verification import ConfirmVerificationPayload
+
     corrections_v = {}
     if updated_case.transaction_id_utr:
         corrections_v["transaction_id_utr"] = updated_case.transaction_id_utr
@@ -151,153 +156,147 @@ def confirm_case_details(
             case_id=case_id,
             payload=ConfirmVerificationPayload(
                 is_confirmed=bool(updated_case.extraction_confirmed),
-                user_corrections=corrections_v
+                user_corrections=corrections_v,
             ),
-            user_name=user.full_name if user else "Citizen Complainant"
+            user_name=victim.full_name,
         )
+
+    audit_service.record_event(
+        actor_user_id=victim.id,
+        actor_role=victim.role.value,
+        action="CASE_DETAILS_CONFIRMED",
+        resource_type="fraud_case",
+        resource_id=case_id,
+        result="SUCCESS",
+        metadata={"case_number": updated_case.case_number},
+    )
 
     return ApiResponse(
         success=True,
         message="Case transaction details and timestamp confirmed.",
-        data=updated_case
+        data=updated_case,
     )
 
 
 @router.get("", response_model=ApiResponse[List[FraudCaseSummary]])
-def list_user_cases(limit: int = 50, authorization: Optional[str] = Header(None)):
-    """Lists all fraud cases for the logged-in citizen."""
-    token = extract_token(authorization)
-    user = auth_service.get_current_user(token)
-    victim_id = user.id if user else "user_demo_772"
-
-    cases = dashboard_service.get_recent_cases(victim_id, limit=limit)
+def list_user_cases(
+    limit: int = Query(50, ge=1, le=200),
+    victim: UserProfile = Depends(require_victim),
+):
+    """Lists all fraud cases owned by the logged-in victim."""
+    cases = dashboard_service.get_recent_cases(victim.id, limit=limit)
     return ApiResponse(
         success=True,
         message="Cases retrieved.",
-        data=cases
+        data=cases,
     )
 
 
 @router.get("/{case_id}", response_model=ApiResponse[FraudCaseDetail])
-def get_case_detail(case_id: str, authorization: Optional[str] = Header(None)):
-    """Retrieves full case summary, including all attached digital evidence."""
-    token = extract_token(authorization)
-    user = auth_service.get_current_user(token)
-    victim_id = user.id if user else "user_demo_772"
-
-    case = dashboard_service.get_case_detail(case_id, victim_id)
-    if not case:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Case '{case_id}' not found or access denied."
-        )
-
+def get_case_detail(
+    case_id: str,
+    victim: UserProfile = Depends(require_victim),
+):
+    """Retrieves full case summary strictly for the owning victim."""
+    case = verify_victim_case_ownership(case_id, victim, action_label="VIEW_CASE_DETAIL")
     return ApiResponse(
         success=True,
         message="Case summary retrieved.",
-        data=case
+        data=case,
     )
 
 
-@router.post("/{case_id}/evidence", response_model=ApiResponse[EvidenceItem])
+@router.post(
+    "/{case_id}/evidence",
+    response_model=ApiResponse[EvidenceItem],
+    dependencies=[Depends(rate_limit("evidence_upload", "RATE_LIMIT_UPLOAD_MAX", 60))],
+)
 async def upload_case_evidence(
     case_id: str,
     file: UploadFile = File(...),
     category: EvidenceCategory = Form(EvidenceCategory.OTHER),
     description: Optional[str] = Form(None),
-    authorization: Optional[str] = Header(None)
+    victim: UserProfile = Depends(require_victim),
 ):
-    """
-    Uploads and stores digital evidence for a specific fraud case.
-    Validates MIME type, enforces 15MB limit, and stores securely in private storage.
-    """
-    token = extract_token(authorization)
-    user = auth_service.get_current_user(token)
-    victim_id = user.id if user else "user_demo_772"
+    """Uploads and stores digital evidence for the owning victim's fraud case."""
+    case = verify_victim_case_ownership(case_id, victim, action_label="UPLOAD_CASE_EVIDENCE")
 
-    # Verify case exists & user owns it
-    case = dashboard_service.get_case_detail(case_id, victim_id)
-    if not case:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Case '{case_id}' not found or access denied."
-        )
-
-    # Save to private storage
     upload_meta = await storage_service.save_case_evidence(
         file=file,
         case_id=case_id,
-        category=category.value
+        category=category.value,
     )
 
-    # Attach to case
     item = dashboard_service.add_evidence(
         case_id=case_id,
-        victim_id=victim_id,
+        victim_id=victim.id,
         upload_meta=upload_meta,
         category=category,
-        description=description
+        description=description,
     )
 
-    # Automatically run extraction on newly uploaded evidence
     extraction_service.extract_evidence(
         case_id=case_id,
         evidence_id=item.id,
         file_path=item.storage_path,
         file_name=item.file_name,
-        category=category.value
+        category=category.value,
+    )
+
+    audit_service.record_event(
+        actor_user_id=victim.id,
+        actor_role=victim.role.value,
+        action="EVIDENCE_UPLOADED",
+        resource_type="evidence_file",
+        resource_id=item.id,
+        result="SUCCESS",
+        metadata={"case_id": case_id, "category": category.value, "file_size_bytes": item.file_size_bytes},
     )
 
     return ApiResponse(
         success=True,
         message=f"Evidence file '{file.filename}' uploaded and attached to case {case.case_number}.",
-        data=item
+        data=item,
     )
 
 
 @router.get("/{case_id}/evidence", response_model=ApiResponse[List[EvidenceItem]])
-def list_case_evidence(case_id: str, authorization: Optional[str] = Header(None)):
-    """Lists all evidence items attached to the given case."""
-    token = extract_token(authorization)
-    user = auth_service.get_current_user(token)
-    victim_id = user.id if user else "user_demo_772"
-
-    try:
-        items = dashboard_service.get_case_evidence(case_id, victim_id)
-        return ApiResponse(
-            success=True,
-            message="Evidence files loaded.",
-            data=items
-        )
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+def list_case_evidence(
+    case_id: str,
+    victim: UserProfile = Depends(require_victim),
+):
+    """Lists all evidence items attached to the victim's own case."""
+    verify_victim_case_ownership(case_id, victim, action_label="LIST_CASE_EVIDENCE")
+    items = dashboard_service.get_case_evidence(case_id, victim.id)
+    return ApiResponse(
+        success=True,
+        message="Evidence files loaded.",
+        data=items,
+    )
 
 
 @router.delete("/{case_id}/evidence/{evidence_id}", response_model=ApiResponse[bool])
 def delete_case_evidence(
     case_id: str,
     evidence_id: str,
-    authorization: Optional[str] = Header(None)
+    victim: UserProfile = Depends(require_victim),
 ):
-    """
-    Deletes an uploaded evidence item from storage and detaches it from the case.
-    """
-    token = extract_token(authorization)
-    user = auth_service.get_current_user(token)
-    victim_id = user.id if user else "user_demo_772"
-
+    """Deletes an uploaded evidence item from storage and detaches it from the owning victim's case."""
+    verify_victim_case_ownership(case_id, victim, action_label="DELETE_CASE_EVIDENCE")
     try:
-        deleted = dashboard_service.delete_evidence(case_id, evidence_id, victim_id)
+        deleted = dashboard_service.delete_evidence(case_id, evidence_id, victim.id)
         if not deleted:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Evidence item not found."
-            )
-        return ApiResponse(
-            success=True,
-            message="Evidence deleted successfully.",
-            data=True
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found.")
+        audit_service.record_event(
+            actor_user_id=victim.id,
+            actor_role=victim.role.value,
+            action="EVIDENCE_DELETED",
+            resource_type="evidence_file",
+            resource_id=evidence_id,
+            result="SUCCESS",
+            metadata={"case_id": case_id},
         )
+        return ApiResponse(success=True, message="Evidence deleted successfully.", data=True)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
 
@@ -306,22 +305,12 @@ def delete_case_evidence(
 def preview_evidence_file(
     case_id: str,
     evidence_id: str,
-    token: Optional[str] = Query(None),
-    authorization: Optional[str] = Header(None)
+    victim: UserProfile = Depends(require_victim_header_or_query),
 ):
-    """
-    Secure authenticated streaming preview of evidence file.
-    Does NOT expose public URLs.
-    """
-    auth_token = token or extract_token(authorization)
-    user = auth_service.get_current_user(auth_token)
-    victim_id = user.id if user else "user_demo_772"
+    """Secure authenticated streaming preview of evidence file for owning victim only."""
+    verify_victim_case_ownership(case_id, victim, action_label="PREVIEW_EVIDENCE")
 
-    case = dashboard_service.get_case_detail(case_id, victim_id)
-    if not case:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
-
-    items = dashboard_service.get_case_evidence(case_id, victim_id)
+    items = dashboard_service.get_case_evidence(case_id, victim.id)
     target = next((item for item in items if item.id == evidence_id), None)
     if not target:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found")
@@ -329,5 +318,15 @@ def preview_evidence_file(
     content = storage_service.get_file_content(target.storage_path)
     if not content:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File content unavailable")
+
+    audit_service.record_event(
+        actor_user_id=victim.id,
+        actor_role=victim.role.value,
+        action="EVIDENCE_ACCESSED",
+        resource_type="evidence_file",
+        resource_id=evidence_id,
+        result="SUCCESS",
+        metadata={"case_id": case_id},
+    )
 
     return Response(content=content, media_type=target.content_type)

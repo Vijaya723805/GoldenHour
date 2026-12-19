@@ -4,13 +4,15 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, 
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from app.core.rbac import extract_bearer_token, require_admin
+from app.core.rbac import require_admin, require_admin_header_or_query
 from app.db.supabase_client import db_manager
 from app.schemas.assistance import AssistanceRequestDetail, AssistanceStatus
+from app.schemas.audit import AuditLogListResponse
 from app.schemas.auth import HelperStatus, UserProfile
 from app.schemas.common import ApiResponse
 from app.schemas.complaint import ComplaintDocType, DocumentLanguage
 from app.services.assistance_service import SupabaseStorageError, assistance_service
+from app.services.audit_service import audit_service
 from app.services.auth_service import HelperStatusConflictError, auth_service
 from app.services.complaint_service import complaint_service
 from app.services.dashboard_service import dashboard_service
@@ -89,30 +91,6 @@ def _load_victim_directory() -> Dict[str, Dict[str, Optional[str]]]:
             pass
 
     return directory
-
-
-def _require_admin_from_header_or_query(
-    token: Optional[str] = Query(None),
-    authorization: Optional[str] = Header(None),
-) -> UserProfile:
-    auth_token = (token or "").strip() or extract_bearer_token(authorization)
-    user = auth_service.get_current_user(auth_token)
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required. Invalid or expired session.",
-        )
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="This account has been deactivated by an administrator.",
-        )
-    if user.role.value != "ADMIN":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin privileges required.",
-        )
-    return user
 
 
 def _safe_assistance_stats() -> Dict[str, Any]:
@@ -370,7 +348,7 @@ def get_admin_case_detail(case_id: str, admin: UserProfile = Depends(require_adm
 def admin_preview_case_evidence(
     case_id: str,
     evidence_id: str,
-    admin: UserProfile = Depends(_require_admin_from_header_or_query),
+    admin: UserProfile = Depends(require_admin_header_or_query),
 ):
     """Admin-authorised secure evidence preview stream."""
     detail = _load_admin_case_detail(case_id)
@@ -387,6 +365,16 @@ def admin_preview_case_evidence(
     if not content:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence file content unavailable.")
 
+    audit_service.record_event(
+        actor_user_id=admin.id,
+        actor_role=admin.role.value,
+        action="ADMIN_EVIDENCE_ACCESSED",
+        resource_type="evidence_file",
+        resource_id=evidence_id,
+        result="SUCCESS",
+        metadata={"case_id": case_id},
+    )
+
     return Response(content=content, media_type=target.content_type or "application/octet-stream")
 
 
@@ -395,7 +383,7 @@ def admin_download_case_complaint_pdf(
     case_id: str,
     doc_type: ComplaintDocType,
     language: Optional[str] = Query("en"),
-    admin: UserProfile = Depends(_require_admin_from_header_or_query),
+    admin: UserProfile = Depends(require_admin_header_or_query),
 ):
     """Admin-authorised complaint PDF generation/download for a case."""
     detail = _load_admin_case_detail(case_id)
@@ -423,6 +411,15 @@ def admin_download_case_complaint_pdf(
         action_items=doc.action_items,
         language=lang_enum,
     )
+    audit_service.record_event(
+        actor_user_id=admin.id,
+        actor_role=admin.role.value,
+        action="ADMIN_COMPLAINT_PDF_ACCESSED",
+        resource_type="complaint_pdf",
+        resource_id=f"{case_id}:{doc_type.value}",
+        result="SUCCESS",
+        metadata={"language": lang_enum.value},
+    )
     filename = f"{bundle.case_number}_{doc_type.value.lower()}_{lang_enum.value}.pdf"
     return StreamingResponse(
         io.BytesIO(pdf_bytes),
@@ -441,12 +438,22 @@ def update_admin_case_status(
     admin: UserProfile = Depends(require_admin),
 ):
     """Admin-only: Update case status."""
+    from app.schemas.dashboard import CaseStatus
+
+    try:
+        validated_status = CaseStatus(payload.status)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Invalid case status '{payload.status}'.",
+        )
+
     updated = False
     if db_manager.is_connected and db_manager.admin_client:
         try:
             res = (
                 db_manager.admin_client.table("fraud_cases")
-                .update({"status": payload.status})
+                .update({"status": validated_status.value})
                 .eq("id", case_id)
                 .execute()
             )
@@ -456,21 +463,27 @@ def update_admin_case_status(
             pass
 
     if case_id in dashboard_service._cases:
-        from app.schemas.dashboard import CaseStatus
-        try:
-            dashboard_service._cases[case_id].status = CaseStatus(payload.status)
-            dashboard_service._save_to_disk()
-            updated = True
-        except Exception:
-            pass
+        dashboard_service._cases[case_id].status = validated_status
+        dashboard_service._save_to_disk()
+        updated = True
 
     if not updated:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found.")
 
+    audit_service.record_event(
+        actor_user_id=admin.id,
+        actor_role=admin.role.value,
+        action="ADMIN_CASE_STATUS_UPDATED",
+        resource_type="fraud_case",
+        resource_id=case_id,
+        result="SUCCESS",
+        metadata={"new_status": validated_status.value},
+    )
+
     return ApiResponse(
         success=True,
-        message=f"Case status updated to {payload.status}.",
-        data={"case_id": case_id, "status": payload.status},
+        message=f"Case status updated to {validated_status.value}.",
+        data={"case_id": case_id, "status": validated_status.value},
     )
 
 
@@ -549,6 +562,15 @@ def update_helper_approval_status(
     """Admin-only: Approve, reject, activate, or deactivate a Helper account."""
     try:
         updated = auth_service.update_helper_status(helper_id, payload.helper_status, admin.id)
+        audit_service.record_event(
+            actor_user_id=admin.id,
+            actor_role=admin.role.value,
+            action="HELPER_STATUS_CHANGED",
+            resource_type="helper_account",
+            resource_id=helper_id,
+            result="SUCCESS",
+            metadata={"new_status": updated.helper_status.value, "is_active": updated.is_active},
+        )
         return ApiResponse(
             success=True,
             message=f"Helper status updated to {updated.helper_status.value}.",
@@ -579,3 +601,29 @@ def list_all_assistance_for_admin(
             message=str(exc),
             data=[],
         )
+
+
+@router.get("/audit-logs", response_model=ApiResponse[AuditLogListResponse])
+def list_security_audit_logs(
+    action: str = Query("ALL"),
+    result: str = Query("ALL"),
+    actor_role: str = Query("ALL"),
+    search: str = Query(""),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=100),
+    admin: UserProfile = Depends(require_admin),
+):
+    """Admin-only: Read-only access to the tamper-resistant R4 security & governance audit trail."""
+    logs = audit_service.list_logs(
+        action=action,
+        result_filter=result,
+        actor_role=actor_role,
+        search=search,
+        page=page,
+        page_size=page_size,
+    )
+    return ApiResponse(
+        success=True,
+        message=f"Retrieved {len(logs.items)} of {logs.total} audit entry/entries.",
+        data=logs,
+    )

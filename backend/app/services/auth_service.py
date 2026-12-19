@@ -1,3 +1,5 @@
+import hmac
+import secrets
 import uuid
 import hashlib
 import json
@@ -49,7 +51,26 @@ class AuthService:
         self._load_tokens_from_disk()
 
     def _hash_password(self, password: str) -> str:
-        return hashlib.sha256(password.encode("utf-8")).hexdigest()
+        salt = secrets.token_hex(16)
+        digest = hashlib.pbkdf2_hmac(
+            "sha256", password.encode("utf-8"), salt.encode("utf-8"), 260000
+        ).hex()
+        return f"pbkdf2_sha256$260000${salt}${digest}"
+
+    def _verify_password(self, password: str, stored_hash: str) -> bool:
+        if not stored_hash:
+            return False
+        if stored_hash.startswith("pbkdf2_sha256$"):
+            try:
+                _, iter_str, salt, expected = stored_hash.split("$", 3)
+                digest = hashlib.pbkdf2_hmac(
+                    "sha256", password.encode("utf-8"), salt.encode("utf-8"), int(iter_str)
+                ).hex()
+                return hmac.compare_digest(digest, expected)
+            except Exception:
+                return False
+        legacy_sha = hashlib.sha256(password.encode("utf-8")).hexdigest()
+        return hmac.compare_digest(legacy_sha, stored_hash)
 
     def _seed_demo_user(self):
         """Pre-seeds realistic fictional Victim, Approved Helper, and Admin accounts for local fallback testing."""
@@ -605,8 +626,13 @@ class AuthService:
 
         # Offline local fallback
         user_record = self._mock_users.get(email)
-        if not user_record or user_record.get("password_hash") != self._hash_password(req.password):
+        if not user_record or not self._verify_password(req.password, user_record.get("password_hash", "")):
             raise ValueError("Invalid email or password.")
+
+        # Upgrade legacy SHA-256 hashes transparently to salted PBKDF2-HMAC-SHA256
+        if not str(user_record.get("password_hash", "")).startswith("pbkdf2_sha256$"):
+            user_record["password_hash"] = self._hash_password(req.password)
+            self._save_users_to_disk()
 
         profile = user_record["profile"]
         self._verify_login_access(profile, req.selected_role)

@@ -1,48 +1,37 @@
 import json
 from pathlib import Path
-from typing import List, Optional, Any
-from fastapi import APIRouter, Header, HTTPException, status, Query
+from typing import List
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
+from app.core.rate_limit import rate_limit
+from app.core.rbac import require_victim, verify_victim_case_ownership
+from app.schemas.auth import UserProfile
 from app.schemas.common import ApiResponse
-from app.schemas.extraction import (
-    EvidenceExtractionResult,
-    UserVerificationRequest
-)
-from app.services.extraction_service import extraction_service
+from app.schemas.extraction import EvidenceExtractionResult, UserVerificationRequest
+from app.services.audit_service import audit_service
 from app.services.dashboard_service import dashboard_service
-from app.services.auth_service import auth_service
+from app.services.extraction_service import extraction_service
 
 router = APIRouter()
 
 
-def extract_token(auth_header: Any = None) -> str:
-    if isinstance(auth_header, str):
-        return auth_header.replace("Bearer ", "").strip()
-    return ""
-
-
-@router.post("/cases/{case_id}/evidence/{evidence_id}/extract", response_model=ApiResponse[EvidenceExtractionResult])
+@router.post(
+    "/cases/{case_id}/evidence/{evidence_id}/extract",
+    response_model=ApiResponse[EvidenceExtractionResult],
+    dependencies=[Depends(rate_limit("ai_extraction", "RATE_LIMIT_EXTRACTION_MAX", 60))],
+)
 def run_evidence_extraction(
     case_id: str,
     evidence_id: str,
-    authorization: Optional[str] = Header(None)
+    victim: UserProfile = Depends(require_victim),
 ):
     """
-    Executes AI-powered evidence extraction (Claude Vision + PaddleOCR + Pydantic validation)
-    on the specified evidence item.
+    Executes AI-powered evidence extraction (Claude Vision + OCR + Pydantic validation)
+    strictly on the owning victim's evidence item.
     """
-    token = extract_token(authorization)
-    user = auth_service.get_current_user(token)
-    victim_id = user.id if user else "user_demo_772"
+    verify_victim_case_ownership(case_id, victim, action_label="RUN_EVIDENCE_EXTRACTION")
 
-    case = dashboard_service.get_case_detail(case_id, victim_id)
-    if not case:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Case '{case_id}' not found or access denied."
-        )
-
-    evidence_items = dashboard_service.get_case_evidence(case_id, victim_id)
+    evidence_items = dashboard_service.get_case_evidence(case_id, victim.id)
     target = next((e for e in evidence_items if e.id == evidence_id), None)
 
     file_path = target.storage_path if target else ""
@@ -54,13 +43,23 @@ def run_evidence_extraction(
         evidence_id=evidence_id,
         file_path=file_path,
         file_name=file_name,
-        category=category
+        category=category,
+    )
+
+    audit_service.record_event(
+        actor_user_id=victim.id,
+        actor_role=victim.role.value,
+        action="AI_EXTRACTION_RUN",
+        resource_type="evidence_file",
+        resource_id=evidence_id,
+        result="SUCCESS",
+        metadata={"case_id": case_id},
     )
 
     return ApiResponse(
         success=True,
         message="AI evidence extraction completed successfully.",
-        data=extraction
+        data=extraction,
     )
 
 
@@ -68,21 +67,14 @@ def run_evidence_extraction(
 def get_evidence_extraction(
     case_id: str,
     evidence_id: str,
-    authorization: Optional[str] = Header(None)
+    victim: UserProfile = Depends(require_victim),
 ):
-    """Retrieves saved extraction results for an evidence file."""
-    token = extract_token(authorization)
-    user = auth_service.get_current_user(token)
-    victim_id = user.id if user else "user_demo_772"
-
-    case = dashboard_service.get_case_detail(case_id, victim_id)
-    if not case:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+    """Retrieves saved extraction results for the owning victim's evidence file."""
+    verify_victim_case_ownership(case_id, victim, action_label="VIEW_EVIDENCE_EXTRACTION")
 
     res = extraction_service.get_extraction(evidence_id)
     if not res:
-        # If not extracted yet, trigger on the fly
-        evidence_items = dashboard_service.get_case_evidence(case_id, victim_id)
+        evidence_items = dashboard_service.get_case_evidence(case_id, victim.id)
         target = next((e for e in evidence_items if e.id == evidence_id), None)
         if target:
             res = extraction_service.extract_evidence(
@@ -90,7 +82,7 @@ def get_evidence_extraction(
                 evidence_id=evidence_id,
                 file_path=target.storage_path,
                 file_name=target.file_name,
-                category=target.category.value
+                category=target.category.value,
             )
         else:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence item not found")
@@ -98,29 +90,23 @@ def get_evidence_extraction(
     return ApiResponse(
         success=True,
         message="Extraction result retrieved.",
-        data=res
+        data=res,
     )
 
 
 @router.get("/cases/{case_id}/extractions", response_model=ApiResponse[List[EvidenceExtractionResult]])
 def get_case_extractions(
     case_id: str,
-    authorization: Optional[str] = Header(None)
+    victim: UserProfile = Depends(require_victim),
 ):
-    """Retrieves all extraction results for evidence items attached to this case."""
-    token = extract_token(authorization)
-    user = auth_service.get_current_user(token)
-    victim_id = user.id if user else "user_demo_772"
-
-    case = dashboard_service.get_case_detail(case_id, victim_id)
-    if not case:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+    """Retrieves all extraction results for evidence items attached to the owning victim's case."""
+    verify_victim_case_ownership(case_id, victim, action_label="LIST_CASE_EXTRACTIONS")
 
     items = extraction_service.get_case_extractions(case_id)
     return ApiResponse(
         success=True,
         message="Case extractions retrieved.",
-        data=items
+        data=items,
     )
 
 
@@ -129,33 +115,24 @@ def verify_extraction_data(
     case_id: str,
     evidence_id: str,
     req: UserVerificationRequest,
-    authorization: Optional[str] = Header(None)
+    victim: UserProfile = Depends(require_victim),
 ):
-    """
-    Complainant human-in-the-loop review and correction endpoint.
-    Allows victim to confirm extracted parameters and supply inline corrections.
-    """
-    token = extract_token(authorization)
-    user = auth_service.get_current_user(token)
-    victim_id = user.id if user else "user_demo_772"
-
-    case = dashboard_service.get_case_detail(case_id, victim_id)
-    if not case:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+    """Complainant human-in-the-loop review and correction endpoint for owning victim only."""
+    verify_victim_case_ownership(case_id, victim, action_label="VERIFY_EXTRACTION")
 
     try:
         updated = extraction_service.verify_and_correct_extraction(evidence_id, req)
-        # Sync verified fields back to case record
         from app.schemas.dashboard import ConfirmCaseDetailsRequest
         from app.services.dashboard_service import parse_timestamp_to_utc_iso
+
         tx = updated.transaction_info
         ts_utc = parse_timestamp_to_utc_iso(
             date_str=tx.transaction_date.value,
-            time_str=tx.transaction_time.value
+            time_str=tx.transaction_time.value,
         )
         dashboard_service.confirm_case_details(
             case_id=case_id,
-            victim_id=victim_id,
+            victim_id=victim.id,
             req=ConfirmCaseDetailsRequest(
                 transaction_id_utr=tx.transaction_id_utr.value,
                 amount_lost=tx.amount.value,
@@ -166,12 +143,21 @@ def verify_extraction_data(
                 incident_timestamp_utc=ts_utc,
                 incident_timestamp_confirmed=bool(ts_utc and req.user_verified),
                 extraction_confirmed=req.user_verified,
-            )
+            ),
+        )
+        audit_service.record_event(
+            actor_user_id=victim.id,
+            actor_role=victim.role.value,
+            action="AI_EXTRACTION_VERIFIED",
+            resource_type="evidence_file",
+            resource_id=evidence_id,
+            result="SUCCESS",
+            metadata={"case_id": case_id, "user_verified": req.user_verified},
         )
         return ApiResponse(
             success=True,
             message="Complainant verification and corrections saved.",
-            data=updated
+            data=updated,
         )
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))

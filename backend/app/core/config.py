@@ -57,6 +57,17 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_MB: int = 15
     ALLOWED_EXTENSIONS: List[str] = ["jpg", "jpeg", "png", "webp", "pdf"]
 
+    # R4 Rate Limiting Configuration (sliding window per client/user)
+    RATE_LIMIT_ENABLED: bool = Field(default=True, env="RATE_LIMIT_ENABLED")
+    RATE_LIMIT_WINDOW_SECONDS: int = Field(default=60, env="RATE_LIMIT_WINDOW_SECONDS")
+    RATE_LIMIT_LOGIN_MAX: int = Field(default=10, env="RATE_LIMIT_LOGIN_MAX")
+    RATE_LIMIT_REGISTER_MAX: int = Field(default=5, env="RATE_LIMIT_REGISTER_MAX")
+    RATE_LIMIT_PASSWORD_RESET_MAX: int = Field(default=5, env="RATE_LIMIT_PASSWORD_RESET_MAX")
+    RATE_LIMIT_UPLOAD_MAX: int = Field(default=20, env="RATE_LIMIT_UPLOAD_MAX")
+    RATE_LIMIT_EXTRACTION_MAX: int = Field(default=20, env="RATE_LIMIT_EXTRACTION_MAX")
+    RATE_LIMIT_COMPLAINT_MAX: int = Field(default=15, env="RATE_LIMIT_COMPLAINT_MAX")
+    RATE_LIMIT_WRITE_MAX: int = Field(default=30, env="RATE_LIMIT_WRITE_MAX")
+
     # R2 Guided Action SLA & Reminder Delivery (Optional SMTP / Webhook)
     STEP_REMINDER_MINUTES: int = Field(default=30, env="STEP_REMINDER_MINUTES")
     REMINDER_CHECK_INTERVAL_SECONDS: int = Field(default=30, env="REMINDER_CHECK_INTERVAL_SECONDS")

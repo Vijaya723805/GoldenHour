@@ -9,6 +9,7 @@ from app.schemas.r3 import (
     ToggleAlertRequest,
     UpiCheckResponse,
 )
+from app.services.audit_service import audit_service
 from app.services.r3_service import r3_service
 
 router = APIRouter()
@@ -59,6 +60,14 @@ def get_r3_insights(admin: UserProfile = Depends(require_admin)):
 def trigger_r3_analysis(admin: UserProfile = Depends(require_admin)):
     """Admin-only: Re-runs R3 clustering and deduplicated awareness alert generation."""
     insights = r3_service.analyze_patterns_and_alerts(persist=True)
+    audit_service.record_event(
+        actor_user_id=admin.id,
+        actor_role=admin.role.value,
+        action="R3_CLUSTERING_RUN",
+        resource_type="r3_analytics",
+        result="SUCCESS",
+        metadata={"cases_analyzed": insights.total_cases_analyzed, "clusters_count": len(insights.clusters)},
+    )
     return ApiResponse(
         success=True,
         message=f"Analyzed {insights.total_cases_analyzed} cases into {len(insights.clusters)} clusters.",
@@ -70,6 +79,14 @@ def trigger_r3_analysis(admin: UserProfile = Depends(require_admin)):
 def seed_r3_sample_cases(admin: UserProfile = Depends(require_admin)):
     """Admin-only: Seeds 30 realistic sample fraud cases into the database for R3 pattern analysis."""
     summary = r3_service.seed_sample_cases()
+    audit_service.record_event(
+        actor_user_id=admin.id,
+        actor_role=admin.role.value,
+        action="R3_SAMPLE_CASES_SEEDED",
+        resource_type="r3_analytics",
+        result="SUCCESS",
+        metadata={"seeded_new_cases": summary.get("seeded_new_cases", 0), "duplicate_prevented": summary.get("duplicate_prevented", False)},
+    )
     if summary.get("duplicate_prevented"):
         msg = (
             f"All {summary.get('already_seeded_count', 30)} sample cases already exist "
@@ -94,6 +111,15 @@ def toggle_awareness_alert(
     updated = r3_service.toggle_alert_status(alert_id, payload.is_active)
     if not updated:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Awareness alert not found.")
+    audit_service.record_event(
+        actor_user_id=admin.id,
+        actor_role=admin.role.value,
+        action="R3_ALERT_STATUS_CHANGED",
+        resource_type="awareness_alert",
+        resource_id=alert_id,
+        result="SUCCESS",
+        metadata={"is_active": updated.is_active},
+    )
     return ApiResponse(
         success=True,
         message=f"Alert {'activated' if updated.is_active else 'archived'}.",

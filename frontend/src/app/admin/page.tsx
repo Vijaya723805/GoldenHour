@@ -64,6 +64,7 @@ import { AdminR3Tab } from "@/components/admin/AdminR3Tab";
 import { AdminCasesTab } from "@/components/admin/AdminCasesTab";
 import { AdminHelpersTab } from "@/components/admin/AdminHelpersTab";
 import { AdminAssistanceTab } from "@/components/admin/AdminAssistanceTab";
+import { AdminAuditTab } from "@/components/admin/AdminAuditTab";
 import { AdminSettingsTab } from "@/components/admin/AdminSettingsTab";
 
 export default function AdminDashboardPage() {
@@ -372,6 +373,7 @@ export default function AdminDashboardPage() {
       badge: assistanceList.length,
       badgeTone: "navy",
     },
+    { id: "audit", label: "Audit Trail", icon: ShieldCheck },
     { id: "settings", label: "Settings", icon: Settings },
   ];
 
@@ -403,6 +405,10 @@ export default function AdminDashboardPage() {
     assistance: {
       title: "Assistance Monitor",
       subtitle: "Track incoming victim assistance requests, assigned helpers, proposals, and support notes.",
+    },
+    audit: {
+      title: "R4 Security & Governance Audit Trail",
+      subtitle: "Inspect tamper-resistant logs of authentication, access denials, rate limits, and case/helper actions.",
     },
     settings: {
       title: "Admin Governance & Settings",
@@ -869,6 +875,13 @@ export default function AdminDashboardPage() {
               schemaReady={analytics?.assistance_stats?.assistance_schema_ready !== false}
               schemaNotice={analytics?.assistance_stats?.schema_notice}
               formatCurrency={formatCurrency}
+              formatDateTime={formatDateTime}
+            />
+          )}
+
+          {activeSection === "audit" && (
+            <AdminAuditTab
+              token={token}
               formatDateTime={formatDateTime}
             />
           )}

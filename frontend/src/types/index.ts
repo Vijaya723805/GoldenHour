@@ -1,5 +1,6 @@
 export interface ApiResponse<T> {
   success: boolean;
+  status?: number;
   message?: string;
   data?: T;
   error?: {
@@ -1161,6 +1162,27 @@ export interface AssistanceNotificationItem {
   title: string;
   message: string;
   created_at: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actor_user_id: string;
+  actor_role: string;
+  action: string;
+  resource_type: string;
+  resource_id?: string | null;
+  result: "SUCCESS" | "DENIED" | "RATE_LIMITED" | "FAILED" | "ERROR" | string;
+  metadata: Record<string, any>;
+  created_at: string;
+}
+
+export interface AuditLogListResponse {
+  items: AuditLogEntry[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  storage_mode: string;
 }
 
 

@@ -6,7 +6,12 @@ from pathlib import Path
 from typing import Tuple, Dict, Any, Optional
 from fastapi import UploadFile
 from app.core.config import settings
-from app.core.security import sanitize_filename, validate_file_extension, validate_mime_type
+from app.core.security import (
+    sanitize_filename,
+    validate_file_extension,
+    validate_file_magic_bytes,
+    validate_mime_type,
+)
 from app.core.exceptions import InvalidFileException
 from app.db.supabase_client import db_manager
 
@@ -76,6 +81,10 @@ class StorageService:
 
         if file_size == 0:
             raise InvalidFileException("Uploaded file is empty (0 bytes).")
+
+        magic_ok, magic_msg = validate_file_magic_bytes(content, file.filename)
+        if not magic_ok:
+            raise InvalidFileException(magic_msg)
 
         # 4. Generate unique identifier & sanitized name
         evidence_id = str(uuid.uuid4())

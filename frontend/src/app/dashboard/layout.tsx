@@ -37,7 +37,7 @@ export default function DashboardLayout({
     );
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || (user && user.role !== "VICTIM")) {
     return null;
   }
 
