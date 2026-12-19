@@ -91,6 +91,13 @@ def create_fraud_case(req: CreateCaseRequest, authorization: Optional[str] = Hea
             user_name=user.full_name if user else "Citizen Complainant"
         )
 
+    # Trigger R3 pattern clustering & awareness alert evaluation for the newly reported case
+    try:
+        from app.services.r3_service import r3_service
+        r3_service.analyze_patterns_and_alerts(persist=True)
+    except Exception as exc:
+        print(f"[R3] Post-case analysis warning: {exc}")
+
     return ApiResponse(
         success=True,
         message=f"Fraud case '{new_case.case_number}' initialized successfully.",

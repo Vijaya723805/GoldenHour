@@ -38,9 +38,10 @@ import {
   createFraudCase,
   generateCaseComplaints,
   confirmCaseDetails,
-  getComplaintPdfDownloadUrl
+  getComplaintPdfDownloadUrl,
+  checkPayeeUpi
 } from "@/lib/api-client";
-import { IntakeAnalysisResult, FraudCaseDetail, CaseComplaintBundle, GeneratedDocument } from "@/types";
+import { IntakeAnalysisResult, FraudCaseDetail, CaseComplaintBundle, GeneratedDocument, UpiCheckResponse } from "@/types";
 
 interface QueuedFile {
   id: string;
@@ -68,6 +69,8 @@ export default function ReportFraudPage() {
   // Step 2: Editable/Confirmable 5 Mandatory Extracted Fields + Timestamp
   const [confirmedUtr, setConfirmedUtr] = useState<string>("");
   const [confirmedVpa, setConfirmedVpa] = useState<string>("");
+  const [upiCheckResult, setUpiCheckResult] = useState<UpiCheckResponse | null>(null);
+  const [isCheckingUpi, setIsCheckingUpi] = useState<boolean>(false);
   const [confirmedDate, setConfirmedDate] = useState<string>("");
   const [confirmedTime, setConfirmedTime] = useState<string>("");
   const [confirmedBank, setConfirmedBank] = useState<string>("");
@@ -97,6 +100,26 @@ export default function ReportFraudPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitErrorMsg, setSubmitErrorMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    const trimmed = confirmedVpa.trim();
+    if (!trimmed || !trimmed.includes("@") || trimmed.length < 5) {
+      setUpiCheckResult(null);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setIsCheckingUpi(true);
+      try {
+        const res = await checkPayeeUpi(trimmed, undefined, token);
+        if (res.success && res.data) {
+          setUpiCheckResult(res.data);
+        }
+      } finally {
+        setIsCheckingUpi(false);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [confirmedVpa, token]);
+
   // Live elapsed timer during extraction or complaint pack generation
   useEffect(() => {
     if (!isAnalyzing && !isSubmitting) return;
@@ -109,6 +132,10 @@ export default function ReportFraudPage() {
 
   const parseToLocalInput = (dateStr?: string | null, timeStr?: string | null, combined?: string | null): string => {
     return parseExtractedDateTimeToLocalInput(dateStr, timeStr, combined);
+  };
+
+  const updateConfirmedTransactionDateTime = (date: string, time: string) => {
+    setConfirmedLocalTs(parseToLocalInput(date, time));
   };
 
   // Image Preview Modal
@@ -905,10 +932,12 @@ export default function ReportFraudPage() {
                         </CardDescription>
                       </div>
                     </div>
-                    {intakeResult.requires_manual_verification ? (
+                    {intakeResult.requires_manual_verification || intakeResult.missing_fields?.length ? (
                       <Badge className="bg-amber-50 text-amber-900 border-amber-300 text-[11px] font-semibold flex items-center gap-1">
                         <AlertTriangle className="w-3 h-3 text-amber-600" />
-                        Manual Verification Needed
+                        {intakeResult.requires_manual_verification
+                          ? "Manual Verification Needed"
+                          : t("report.extraction_review", "Extraction complete - review missing fields")}
                       </Badge>
                     ) : (
                       <Badge className="bg-emerald-50 text-emerald-800 border-emerald-200 text-[11px] font-semibold flex items-center gap-1">
@@ -1220,13 +1249,32 @@ export default function ReportFraudPage() {
                             placeholder="Not found in uploaded evidence"
                             className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#DCE7F0] text-xs font-mono text-[#172F4D]"
                           />
+                          {isCheckingUpi && (
+                            <p className="mt-1 text-[10px] text-[#71849A]">Checking prior fraud reports...</p>
+                          )}
+                          {upiCheckResult && upiCheckResult.match_count > 0 && (
+                            <div className="mt-1.5 p-2 rounded-lg bg-red-50 border border-red-200 text-[11px] text-red-900 space-y-1">
+                              <div className="flex items-center justify-between font-bold">
+                                <span>Prior Fraud Reports: {upiCheckResult.match_count}</span>
+                                <span className="font-mono">{upiCheckResult.risk_level}</span>
+                              </div>
+                              <p className="text-[10px] leading-snug">{upiCheckResult.summary_message}</p>
+                              <p className="text-[10px] font-mono text-red-700">
+                                Refs: {upiCheckResult.matching_cases.slice(0, 4).map((m) => m.case_number).join(", ")}
+                              </p>
+                            </div>
+                          )}
                         </div>
                         <div>
                           <label className="block text-[11px] font-semibold text-[#172F4D] mb-1">Transaction Date</label>
                           <input
                             type="text"
                             value={confirmedDate}
-                            onChange={(e) => setConfirmedDate(e.target.value)}
+                            onChange={(e) => {
+                              const date = e.target.value;
+                              setConfirmedDate(date);
+                              updateConfirmedTransactionDateTime(date, confirmedTime);
+                            }}
                             placeholder="e.g. 18 Dec 2026"
                             className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#DCE7F0] text-xs font-mono text-[#172F4D]"
                           />
@@ -1236,7 +1284,11 @@ export default function ReportFraudPage() {
                           <input
                             type="text"
                             value={confirmedTime}
-                            onChange={(e) => setConfirmedTime(e.target.value)}
+                            onChange={(e) => {
+                              const time = e.target.value;
+                              setConfirmedTime(time);
+                              updateConfirmedTransactionDateTime(confirmedDate, time);
+                            }}
                             placeholder="e.g. 05:30 PM"
                             className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-[#DCE7F0] text-xs font-mono text-[#172F4D]"
                           />

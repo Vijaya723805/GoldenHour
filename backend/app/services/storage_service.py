@@ -95,18 +95,20 @@ class StorageService:
         storage_path = str(local_path)
         supabase_bucket_path = None
 
-        if db_manager.is_connected and db_manager.client:
+        if db_manager.is_connected and (db_manager.admin_client or db_manager.client):
             try:
+                storage_client = db_manager.admin_client or db_manager.client
                 bucket_name = settings.SUPABASE_BUCKET_EVIDENCE or "evidence-vault"
                 cloud_dest = f"{case_id}/{saved_filename}"
-                db_manager.client.storage.from_(bucket_name).upload(
+                storage_client.storage.from_(bucket_name).upload(
                     path=cloud_dest,
                     file=content,
-                    file_options={"content-type": content_type, "upsert": "false"}
+                    file_options={"content-type": content_type, "upsert": "true"}
                 )
                 storage_location = "supabase_private_bucket"
                 supabase_bucket_path = cloud_dest
-            except Exception:
+            except Exception as e:
+                print(f"[StorageService] Supabase upload fallback: {e}")
                 # Fallback to local private vault if cloud is unreachable
                 storage_location = "local_private_fallback"
 
@@ -145,10 +147,11 @@ class StorageService:
                 pass
 
         # Remove from Supabase private storage if configured
-        if db_manager.is_connected and db_manager.client and storage_path:
+        if db_manager.is_connected and (db_manager.admin_client or db_manager.client) and storage_path:
             try:
+                storage_client = db_manager.admin_client or db_manager.client
                 bucket_name = settings.SUPABASE_BUCKET_EVIDENCE or "evidence-vault"
-                db_manager.client.storage.from_(bucket_name).remove([storage_path])
+                storage_client.storage.from_(bucket_name).remove([storage_path])
                 deleted = True
             except Exception:
                 pass
@@ -156,10 +159,32 @@ class StorageService:
         return deleted
 
     def get_file_content(self, local_path: str) -> Optional[bytes]:
-        """Reads local file content for authenticated preview streaming."""
-        if os.path.exists(local_path):
+        """Reads local file content or downloads from Supabase private bucket for authenticated preview."""
+        if local_path and os.path.exists(local_path):
             with open(local_path, "rb") as f:
                 return f.read()
+
+        # Check local upload_dir relative path (e.g. case_101/ev_101_phonepe_receipt.png)
+        if local_path:
+            rel_candidate = self.upload_dir / local_path
+            if rel_candidate.exists():
+                with open(rel_candidate, "rb") as f:
+                    return f.read()
+
+        # Download from Supabase private Storage bucket
+        if local_path and db_manager.is_connected and (db_manager.admin_client or db_manager.client):
+            try:
+                storage_client = db_manager.admin_client or db_manager.client
+                bucket_name = settings.SUPABASE_BUCKET_EVIDENCE or "evidence-vault"
+                cloud_key = local_path.replace("\\", "/")
+                if cloud_key.startswith("uploads/"):
+                    cloud_key = cloud_key[len("uploads/"):]
+                data = storage_client.storage.from_(bucket_name).download(cloud_key)
+                if data:
+                    return data
+            except Exception as e:
+                print(f"[StorageService] Supabase download error for '{local_path}': {e}")
+
         return None
 
 

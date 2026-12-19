@@ -160,9 +160,9 @@ Frontend will be live at: **`http://127.0.0.1:3000`**
 | `DEBUG` | `True` | Enables verbose tracebacks and hot-reload. |
 | `ANTHROPIC_API_KEY` | *(Optional)* | Claude API key for live Vision extraction. When empty, smart offline extraction runs. |
 | `ANTHROPIC_MODEL` | `claude-3-5-sonnet-20241022` | Claude model variant. |
-| `SUPABASE_URL` | *(Optional)* | Supabase project URL. When empty, uses secure local storage mode. |
-| `SUPABASE_KEY` | *(Optional)* | Supabase anon key. |
-| `SUPABASE_SERVICE_ROLE_KEY` | *(Optional)* | Supabase service role key for elevated ops. |
+| `SUPABASE_URL` | *(Optional)* | Supabase project URL. When empty, case data uses local JSON storage. |
+| `SUPABASE_KEY` | *(Optional)* | Supabase anon key used by backend Supabase clients. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Required for cloud case writes | Server-only service role key. Never expose it in frontend environment variables. |
 | `SUPABASE_BUCKET_EVIDENCE` | `evidence-vault` | Private storage bucket for evidence screenshots. |
 | `MAX_UPLOAD_SIZE_MB` | `15` | Max upload size per evidence file (MB). |
 | `UPLOAD_DIR` | `uploads` | Local disk storage for evidence files. |
@@ -173,6 +173,15 @@ Frontend will be live at: **`http://127.0.0.1:3000`**
 |---|:---:|---|
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8001/api/v1` | FastAPI backend base URL. |
 | `NEXT_PUBLIC_APP_NAME` | `"GoldenHour"` | Platform branding. |
+
+### Supabase setup
+
+1. Apply `docs/SUPABASE_SCHEMA.sql` in the Supabase SQL Editor. The schema is idempotent and preserves existing rows.
+2. Set `SUPABASE_URL`, `SUPABASE_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in `backend/.env`, then restart the backend.
+3. New fraud cases and their evidence metadata are written to `public.fraud_cases` and `public.evidence_files`; case reads come from Supabase.
+4. To import existing local JSON records and files, run `python scripts/migrate_to_supabase.py` from the `backend` directory.
+
+The service-role key is required because the backend performs server-side writes. It bypasses RLS, so keep it backend-only; the API scopes case reads to the authenticated user's ID and applies ownership checks before updates. Without Supabase configuration, the app continues using local JSON storage. If Supabase is configured without the service-role key, case writes fail with a configuration error instead of silently appearing to succeed locally.
 | `NEXT_PUBLIC_CYBER_HELPLINE` | `"1930"` | National toll-free helpline number. |
 
 ---
@@ -280,7 +289,7 @@ For full details see [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md).
 
 ### Step 1 — Login & Dashboard (Module 1)
 1. Open `http://127.0.0.1:3000`.
-2. Click **"Demo Login (Judge/Tester)"** or sign in with `vijayagaraga84@gmail.com`.
+2. Click **"Demo Login (Judge/Tester)"**.
 3. Switch language from the top-right selector (**English / తెలుగు / हिन्दी**).
 4. Click the **Glasses 👓** icon in the navbar to toggle **Senior Citizen Mode** — font sizes grow, contrast increases, and touch targets enlarge across all pages.
 
@@ -363,7 +372,7 @@ For full details see [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md).
 1. **In-Memory Token Store** — After every backend restart, all users must re-login. Tokens are stored in-memory (`_mock_tokens` dict) for demo simplicity.
 2. **OCR Engine** — Uses `rapidocr-onnxruntime` (CPU-only ONNX). For production, a GPU-accelerated OCR service would improve throughput on large PDFs.
 3. **Bank Automated Direct Freeze** — Under current Indian banking regulations (RBI circulars, Section 102 CrPC/BNSS), software cannot unilaterally freeze third-party accounts. GoldenHour drafts the legally compliant freeze requisition and speaking scripts for the complainant to serve to the bank nodal officer and the 1930 helpline.
-4. **No Supabase Required** — The platform fully operates in local storage mode (JSON files in `uploads/`) without a Supabase project. Set Supabase env vars only if you want cloud persistence.
+4. **Optional Local Mode** — The platform can use local JSON storage in `uploads/` without a Supabase project. Configure the Supabase environment variables above to persist new fraud cases and evidence metadata in PostgreSQL.
 
 ---
 
@@ -402,7 +411,7 @@ GoldenHour/
 | Backend | FastAPI (Python 3.13), Uvicorn, Pydantic v2 |
 | AI / Vision | Anthropic Claude 3.5 Sonnet, RapidOCR (ONNX Runtime) |
 | PDF Generation | ReportLab |
-| Auth & DB | Local JSON store (Supabase PostgreSQL optional) |
+| Auth & DB | Supabase PostgreSQL for configured case persistence; local JSON fallback |
 | State | React Context API (`SeniorModeContext`, `LanguageContext`) |
 
 ---

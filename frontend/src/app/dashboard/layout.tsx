@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/context/auth-context";
+import { useAuth, getRoleHomeRoute } from "@/context/auth-context";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { DashboardNavbar } from "@/components/dashboard/navbar";
 import { Shield } from "lucide-react";
@@ -12,15 +12,17 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
       router.replace("/login");
+    } else if (!isLoading && isAuthenticated && user && user.role !== "VICTIM") {
+      router.replace(getRoleHomeRoute(user.role));
     }
-  }, [isLoading, isAuthenticated, router]);
+  }, [isLoading, isAuthenticated, user, router]);
 
   if (isLoading) {
     return (

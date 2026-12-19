@@ -3,39 +3,84 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Shield, Lock, Mail, ArrowRight, AlertCircle, PhoneCall } from "lucide-react";
+import { Shield, Lock, Mail, ArrowRight, AlertCircle, PhoneCall, User, HeartHandshake, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { useAuth } from "@/context/auth-context";
+import { useAuth, getRoleHomeRoute } from "@/context/auth-context";
 import { useLanguage } from "@/context/language-context";
+import { UserRole } from "@/types";
+
+const ROLE_OPTIONS: Array<{
+  role: UserRole;
+  label: string;
+  subtitle: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  {
+    role: "VICTIM",
+    label: "Victim",
+    subtitle: "Report & track fraud",
+    icon: User,
+  },
+  {
+    role: "HELPER",
+    label: "Helper",
+    subtitle: "Approved responder",
+    icon: HeartHandshake,
+  },
+  {
+    role: "ADMIN",
+    label: "Admin",
+    subtitle: "Command & R3 analytics",
+    icon: ShieldCheck,
+  },
+];
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, isAuthenticated } = useAuth();
+  const { user, login, forgotPassword, isAuthenticated } = useAuth();
   const { t } = useLanguage();
 
+  const [selectedRole, setSelectedRole] = useState<UserRole>("VICTIM");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showForgotMode, setShowForgotMode] = useState(false);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      router.replace("/dashboard");
+    if (isAuthenticated && user) {
+      router.replace(getRoleHomeRoute(user.role));
     }
-  }, [isAuthenticated, router]);
+  }, [isAuthenticated, user, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setInfoMsg(null);
     setIsSubmitting(true);
 
     try {
-      const res = await login(email, password);
-      if (res.success) {
-        router.replace("/dashboard");
+      if (showForgotMode) {
+        const res = await forgotPassword(email);
+        if (res.success) {
+          setInfoMsg("Password reset instructions sent! Check your email inbox.");
+          setShowForgotMode(false);
+        } else {
+          setErrorMsg(res.error || "Could not send password reset email.");
+        }
+        return;
+      }
+
+      const res = await login(email, password, selectedRole);
+      if (res.success && res.user) {
+        router.replace(getRoleHomeRoute(res.user.role));
       } else {
         setErrorMsg(res.error || "Invalid email or password.");
+        if (res.code === "RECOVERY_REQUIRED" && res.error?.toLowerCase().includes("forgot password")) {
+          setShowForgotMode(true);
+        }
       }
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to sign in.");
@@ -71,10 +116,60 @@ export default function LoginPage() {
       <div className="sm:mx-auto sm:w-full sm:max-w-md px-4 relative z-10">
         <Card className="border-[#DCE7F0] shadow-card bg-white">
           <CardContent className="p-6 sm:p-8 space-y-6">
+            {/* Three-Role Portal Selector */}
+            <div>
+              <label className="block text-xs font-semibold text-[#172F4D] mb-2">
+                Select Account Role
+              </label>
+              <div className="grid grid-cols-3 gap-2.5">
+                {ROLE_OPTIONS.map((opt) => {
+                  const Icon = opt.icon;
+                  const active = selectedRole === opt.role;
+                  return (
+                    <button
+                      key={opt.role}
+                      type="button"
+                      onClick={() => {
+                        setSelectedRole(opt.role);
+                        setErrorMsg(null);
+                      }}
+                      className={`p-3 rounded-xl border text-left transition-all flex flex-col gap-1 ${
+                        active
+                          ? "bg-[#172F4D] border-[#172F4D] text-white shadow-sm"
+                          : "bg-[#F1F6FB] border-[#DCE7F0] text-[#172F4D] hover:border-[#477DA8]"
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 ${active ? "text-[#93C5FD]" : "text-[#477DA8]"}`} />
+                      <span className="text-xs font-bold leading-tight">{opt.label}</span>
+                      <span className={`text-[10px] leading-tight ${active ? "text-slate-200" : "text-[#71849A]"}`}>
+                        {opt.subtitle}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {selectedRole === "HELPER" && (
+                <p className="mt-2 text-[11px] text-[#477DA8] font-medium">
+                  Helper accounts require Admin approval before accessing the Helper Dashboard.
+                </p>
+              )}
+              {selectedRole === "ADMIN" && (
+                <p className="mt-2 text-[11px] text-[#71849A]">
+                  Admin access is restricted to pre-authorised command accounts verified by the backend.
+                </p>
+              )}
+            </div>
+
             {errorMsg && (
               <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs flex items-center gap-2.5">
                 <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
                 <span className="font-medium">{errorMsg}</span>
+              </div>
+            )}
+
+            {infoMsg && (
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium">
+                {infoMsg}
               </div>
             )}
 
@@ -98,27 +193,38 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[#172F4D] mb-1.5">
-                  {t("auth.password", "Password")}
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#71849A]">
-                    <Lock className="w-4 h-4" />
+              {!showForgotMode && (
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-[#172F4D]">
+                      {t("auth.password", "Password")}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowForgotMode(true);
+                        setErrorMsg(null);
+                      }}
+                      className="text-[11px] font-semibold text-[#477DA8] hover:text-[#172F4D] hover:underline"
+                    >
+                      Forgot password?
+                    </button>
                   </div>
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••••••"
-                    className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] text-sm text-[#172F4D] placeholder-[#8CA0B3] focus:outline-none focus:border-[#172F4D] focus:bg-white transition-colors"
-                  />
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#71849A]">
+                      <Lock className="w-4 h-4" />
+                    </div>
+                    <input
+                      type="password"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••••••"
+                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] text-sm text-[#172F4D] placeholder-[#8CA0B3] focus:outline-none focus:border-[#172F4D] focus:bg-white transition-colors"
+                    />
+                  </div>
                 </div>
-                <p className="mt-1 text-[11px] text-[#71849A]">
-                  Testing/Demo accounts password: <span className="font-mono text-[#172F4D] font-semibold">Demo@1234</span>
-                </p>
-              </div>
+              )}
 
               <Button
                 type="submit"
@@ -127,9 +233,19 @@ export default function LoginPage() {
                 isLoading={isSubmitting}
                 className="w-full font-bold gap-2 text-white bg-[#172F4D] hover:bg-[#1D3B60] shadow-sm"
               >
-                <span>{t("auth.sign_in", "Sign In")}</span>
+                <span>{showForgotMode ? "Send Password Reset Link" : t("auth.sign_in", "Sign In")}</span>
                 <ArrowRight className="w-4 h-4" />
               </Button>
+
+              {showForgotMode && (
+                <button
+                  type="button"
+                  onClick={() => setShowForgotMode(false)}
+                  className="w-full text-center text-xs text-[#71849A] hover:text-[#172F4D] font-semibold"
+                >
+                  Back to Sign In
+                </button>
+              )}
             </form>
 
             <div className="pt-2 text-center text-xs text-[#71849A]">

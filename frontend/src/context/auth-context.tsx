@@ -1,15 +1,35 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect } from "react";
-import { UserProfile, Language } from "@/types";
+import { UserProfile, Language, UserRole } from "@/types";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase-client";
+
+export function getRoleHomeRoute(role?: UserRole | string | null): string {
+  switch (role) {
+    case "ADMIN":
+      return "/admin";
+    case "HELPER":
+      return "/helper";
+    default:
+      return "/dashboard";
+  }
+}
+
+interface AuthResult {
+  success: boolean;
+  error?: string;
+  code?: "EMAIL_EXISTS" | "RECOVERY_REQUIRED" | "AUTH_ERROR";
+  user?: UserProfile;
+  pendingApproval?: boolean;
+  message?: string;
+}
 
 interface AuthContextType {
   user: UserProfile | null;
   token: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  login: (email: string, password: string, selectedRole?: UserRole) => Promise<AuthResult>;
   register: (data: {
     email: string;
     password: string;
@@ -17,9 +37,14 @@ interface AuthContextType {
     phone_number: string;
     bank_name: string;
     preferred_language?: Language;
-  }) => Promise<{ success: boolean; error?: string }>;
+    role?: "VICTIM" | "HELPER";
+    helper_organization?: string;
+    helper_specialization?: string;
+    helper_bio?: string;
+  }) => Promise<AuthResult>;
+  forgotPassword: (email: string) => Promise<AuthResult>;
   logout: () => Promise<void>;
-  updateProfile: (updates: Partial<UserProfile>) => Promise<{ success: boolean; error?: string }>;
+  updateProfile: (updates: Partial<UserProfile>) => Promise<AuthResult>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -29,122 +54,119 @@ const AuthContext = createContext<AuthContextType>({
   isAuthenticated: false,
   login: async () => ({ success: false }),
   register: async () => ({ success: false }),
-  logout: async () => { },
+  forgotPassword: async () => ({ success: false }),
+  logout: async () => {},
   updateProfile: async () => ({ success: false }),
 });
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8001/api/v1";
+function getApiBaseUrl(): string {
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname || "127.0.0.1";
+    return `http://${host}:8001/api/v1`;
+  }
+  return process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8001/api/v1";
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Restore session on mount
+  // Restore and verify session on mount
   useEffect(() => {
     const initializeAuth = async () => {
+      const apiBase = getApiBaseUrl();
       try {
-        const storedToken = localStorage.getItem("goldenhour_token");
-        const storedUser = localStorage.getItem("goldenhour_user");
+        let candidateToken: string | null = null;
 
-        if (storedToken && storedUser) {
-          setToken(storedToken);
-          setUser(JSON.parse(storedUser));
-        } else if (isSupabaseConfigured && supabase) {
+        if (isSupabaseConfigured && supabase) {
           const { data } = await supabase.auth.getSession();
-          if (data.session) {
-            setToken(data.session.access_token);
-            // Fetch profile
-            const profileRes = await fetch(`${API_BASE_URL}/auth/me`, {
-              headers: { Authorization: `Bearer ${data.session.access_token}` },
-            });
-            if (profileRes.ok) {
-              const resJson = await profileRes.json();
-              if (resJson.data) {
-                setUser(resJson.data);
-                localStorage.setItem("goldenhour_user", JSON.stringify(resJson.data));
-              }
-            }
-          } else {
-            setDemoSession();
+          if (data.session?.access_token) {
+            candidateToken = data.session.access_token;
           }
-        } else {
-          setDemoSession();
+        }
+
+        if (!candidateToken) {
+          candidateToken = localStorage.getItem("goldenhour_token");
+        }
+
+        if (candidateToken) {
+          const profileRes = await fetch(`${apiBase}/auth/me`, {
+            headers: { Authorization: `Bearer ${candidateToken}` },
+            cache: "no-store",
+          });
+          if (profileRes.ok) {
+            const resJson = await profileRes.json();
+            if (resJson.data) {
+              setToken(candidateToken);
+              setUser(resJson.data);
+              localStorage.setItem("goldenhour_token", candidateToken);
+              localStorage.setItem("goldenhour_user", JSON.stringify(resJson.data));
+              return;
+            }
+          }
+          // Token invalid or expired -> clear stale session
+          localStorage.removeItem("goldenhour_token");
+          localStorage.removeItem("goldenhour_user");
+          setToken(null);
+          setUser(null);
         }
       } catch (err) {
         console.error("Auth restore error:", err);
-        setDemoSession();
       } finally {
         setIsLoading(false);
       }
     };
 
-    const setDemoSession = () => {
-      const demoUser: UserProfile = {
-        id: "user_demo_772",
-        email: "victim.demo@goldenhour.in",
-        full_name: "Vikramaditya Sharma",
-        phone_number: "+919876543210",
-        bank_name: "Axis Bank",
-        preferred_language: "en",
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        email_notifications: true,
-        sms_notifications: true,
-      };
-      const demoToken = "gh_demo_session_token";
-      setUser(demoUser);
-      setToken(demoToken);
-      try {
-        localStorage.setItem("goldenhour_token", demoToken);
-        localStorage.setItem("goldenhour_user", JSON.stringify(demoUser));
-      } catch (e) {}
-    };
-
     initializeAuth();
   }, []);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, selectedRole?: UserRole): Promise<AuthResult> => {
     setIsLoading(true);
+    const apiBase = getApiBaseUrl();
     try {
       const normalizedEmail = email.trim().toLowerCase();
 
-      // 1. Supabase Auth if configured
-      if (isSupabaseConfigured && supabase) {
-        const { data: supaData, error: supaErr } = await supabase.auth.signInWithPassword({
-          email: normalizedEmail,
-          password,
-        });
-        if (supaErr) throw new Error(supaErr.message);
-        if (supaData.session) {
-          setToken(supaData.session.access_token);
-          localStorage.setItem("goldenhour_token", supaData.session.access_token);
-        }
-      }
-
-      // 2. Call FastAPI backend auth endpoint
-      const res = await fetch(`${API_BASE_URL}/auth/login`, {
+      const res = await fetch(`${apiBase}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: normalizedEmail, password }),
+        body: JSON.stringify({
+          email: normalizedEmail,
+          password,
+          ...(selectedRole ? { selected_role: selectedRole } : {}),
+        }),
       });
 
       const resData = await res.json();
       if (!res.ok || !resData.success) {
-        throw new Error(resData.detail || resData.error?.message || "Invalid email or password.");
+        const detail = resData.detail || resData.error?.message || "Invalid email or password.";
+        const code = res.status === 403 ? "RECOVERY_REQUIRED" : "AUTH_ERROR";
+        return { success: false, error: detail, code };
       }
 
-      const loggedUser = resData.data.user;
+      const loggedUser: UserProfile = resData.data.user;
       const accessToken = resData.data.access_token;
+      const refreshToken = resData.data.refresh_token;
+
+      if (isSupabaseConfigured && supabase && accessToken && refreshToken) {
+        try {
+          await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+        } catch (e) {
+          // Non-fatal: backend token is already valid
+        }
+      }
 
       setUser(loggedUser);
       setToken(accessToken);
       localStorage.setItem("goldenhour_token", accessToken);
       localStorage.setItem("goldenhour_user", JSON.stringify(loggedUser));
 
-      return { success: true };
+      return { success: true, user: loggedUser };
     } catch (err: any) {
-      return { success: false, error: err.message || "Failed to sign in." };
+      return { success: false, error: err.message || "Failed to sign in.", code: "AUTH_ERROR" };
     } finally {
       setIsLoading(false);
     }
@@ -157,56 +179,95 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     phone_number: string;
     bank_name: string;
     preferred_language?: Language;
-  }) => {
+    role?: "VICTIM" | "HELPER";
+    helper_organization?: string;
+    helper_specialization?: string;
+    helper_bio?: string;
+  }): Promise<AuthResult> => {
     setIsLoading(true);
+    const apiBase = getApiBaseUrl();
     try {
-      // 1. Supabase Auth signup if configured
-      if (isSupabaseConfigured && supabase) {
-        await supabase.auth.signUp({
-          email: data.email,
-          password: data.password,
-          options: {
-            data: {
-              full_name: data.full_name,
-              phone_number: data.phone_number,
-              bank_name: data.bank_name,
-              preferred_language: data.preferred_language || "en",
-            },
-          },
-        });
-      }
-
-      // 2. FastAPI backend registration
-      const res = await fetch(`${API_BASE_URL}/auth/register`, {
+      const res = await fetch(`${apiBase}/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: data.email,
+          email: data.email.trim().toLowerCase(),
           password: data.password,
           full_name: data.full_name,
           phone_number: data.phone_number,
           bank_name: data.bank_name,
           preferred_language: data.preferred_language || "en",
+          role: data.role || "VICTIM",
+          helper_organization: data.helper_organization || undefined,
+          helper_specialization: data.helper_specialization || undefined,
+          helper_bio: data.helper_bio || undefined,
         }),
       });
 
       const resData = await res.json();
       if (!res.ok || !resData.success) {
-        throw new Error(resData.detail || resData.error?.message || "Registration failed.");
+        const detail = resData.detail || resData.error?.message || "Registration failed.";
+        const code = res.status === 409 ? "EMAIL_EXISTS" : "AUTH_ERROR";
+        return { success: false, error: detail, code };
       }
 
-      // Auto login after registration
-      return await login(data.email, data.password);
+      if (data.role === "HELPER") {
+        return {
+          success: true,
+          pendingApproval: true,
+          message:
+            resData.message ||
+            "Helper account created! An Admin must approve your account before you can sign in.",
+        };
+      }
+
+      // Auto login via Supabase Auth after successful Victim registration
+      return await login(data.email, data.password, "VICTIM");
     } catch (err: any) {
-      return { success: false, error: err.message || "Registration error." };
+      return { success: false, error: err.message || "Registration error.", code: "AUTH_ERROR" };
     } finally {
       setIsLoading(false);
     }
   };
 
+  const forgotPassword = async (email: string): Promise<AuthResult> => {
+    const apiBase = getApiBaseUrl();
+    try {
+      const redirectTo =
+        typeof window !== "undefined" ? `${window.location.origin}/login` : undefined;
+      const res = await fetch(`${apiBase}/auth/forgot-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          redirect_to: redirectTo,
+        }),
+      });
+      const resData = await res.json();
+      if (!res.ok || !resData.success) {
+        return {
+          success: false,
+          error: resData.detail || resData.error?.message || "Could not send password reset email.",
+        };
+      }
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err.message || "Password reset error." };
+    }
+  };
+
   const logout = async () => {
     setIsLoading(true);
+    const apiBase = getApiBaseUrl();
     try {
+      if (token) {
+        try {
+          await fetch(`${apiBase}/auth/logout`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+          });
+        } catch (e) {}
+      }
       if (isSupabaseConfigured && supabase) {
         await supabase.auth.signOut();
       }
@@ -219,7 +280,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const updateProfile = async (updates: Partial<UserProfile>) => {
+  const updateProfile = async (updates: Partial<UserProfile>): Promise<AuthResult> => {
+    const apiBase = getApiBaseUrl();
     try {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
@@ -228,7 +290,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         headers["Authorization"] = `Bearer ${token}`;
       }
 
-      const res = await fetch(`${API_BASE_URL}/auth/profile`, {
+      const res = await fetch(`${apiBase}/auth/profile`, {
         method: "PUT",
         headers,
         body: JSON.stringify(updates),
@@ -257,6 +319,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: Boolean(user),
         login,
         register,
+        forgotPassword,
         logout,
         updateProfile,
       }}

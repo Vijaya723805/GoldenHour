@@ -170,8 +170,10 @@ class ComplaintService:
 
     def _extract_case_parameters(self, case_id: str, current_user: Optional[UserProfile] = None):
         """Pulls verified fields from case metadata, verification report, and extractions without inventing missing data."""
-        rep = verification_service.get_or_create_report(case_id)
         case = dashboard_service._cases.get(case_id)
+        if not case and current_user:
+            case = dashboard_service.get_case_detail(case_id, current_user.id)
+        rep = verification_service.get_or_create_report(case_id)
         case_extractions = extraction_service.get_case_extractions(case_id)
 
         case_number = rep.case_number if rep else (case.case_number if case else f"GH-{case_id}")
