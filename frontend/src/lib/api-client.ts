@@ -1148,27 +1148,39 @@ export async function fetchAwarenessAlerts(
 }
 
 export async function fetchR3Insights(token?: string | null): Promise<ApiResponse<R3InsightsResponse>> {
-  const res = await fetch(`${API_BASE_URL}/r3/insights`, {
-    headers: getAuthHeaders(token),
-    cache: "no-store",
-  });
-  return parseApiJson<R3InsightsResponse>(res);
+  try {
+    const res = await fetch(`${API_BASE_URL}/r3/insights`, {
+      headers: getAuthHeaders(token),
+      cache: "no-store",
+    });
+    return parseApiJson<R3InsightsResponse>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to load R3 insights." } };
+  }
 }
 
 export async function triggerR3Analysis(token?: string | null): Promise<ApiResponse<R3InsightsResponse>> {
-  const res = await fetch(`${API_BASE_URL}/r3/analyze`, {
-    method: "POST",
-    headers: getAuthHeaders(token),
-  });
-  return parseApiJson<R3InsightsResponse>(res);
+  try {
+    const res = await fetch(`${API_BASE_URL}/r3/analyze`, {
+      method: "POST",
+      headers: getAuthHeaders(token),
+    });
+    return parseApiJson<R3InsightsResponse>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to run R3 clustering." } };
+  }
 }
 
 export async function seedR3SampleCases(token?: string | null): Promise<ApiResponse<any>> {
-  const res = await fetch(`${API_BASE_URL}/r3/seed-sample-cases`, {
-    method: "POST",
-    headers: getAuthHeaders(token),
-  });
-  return parseApiJson<any>(res);
+  try {
+    const res = await fetch(`${API_BASE_URL}/r3/seed-sample-cases`, {
+      method: "POST",
+      headers: getAuthHeaders(token),
+    });
+    return parseApiJson<any>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to seed sample cases." } };
+  }
 }
 
 export async function toggleAwarenessAlert(
@@ -1176,12 +1188,16 @@ export async function toggleAwarenessAlert(
   isActive: boolean,
   token?: string | null
 ): Promise<ApiResponse<AwarenessAlert>> {
-  const res = await fetch(`${API_BASE_URL}/r3/alerts/${alertId}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
-    body: JSON.stringify({ is_active: isActive }),
-  });
-  return parseApiJson<AwarenessAlert>(res);
+  try {
+    const res = await fetch(`${API_BASE_URL}/r3/alerts/${alertId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
+      body: JSON.stringify({ is_active: isActive }),
+    });
+    return parseApiJson<AwarenessAlert>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to toggle awareness alert." } };
+  }
 }
 
 // ============================================================================
@@ -1191,24 +1207,32 @@ export async function createAssistanceRequest(
   payload: { case_id: string; victim_message: string; urgency_level?: string },
   token?: string | null
 ): Promise<ApiResponse<AssistanceRequestDetail>> {
-  const res = await fetch(`${API_BASE_URL}/assistance/requests`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
-    body: JSON.stringify(payload),
-  });
-  return parseApiJson<AssistanceRequestDetail>(res);
+  try {
+    const res = await fetch(`${API_BASE_URL}/assistance/requests`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
+      body: JSON.stringify(payload),
+    });
+    return parseApiJson<AssistanceRequestDetail>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to submit assistance request." } };
+  }
 }
 
 export async function fetchMyAssistanceRequests(
   caseId?: string,
   token?: string | null
 ): Promise<ApiResponse<AssistanceRequestDetail[]>> {
-  const q = caseId ? `?case_id=${encodeURIComponent(caseId)}` : "";
-  const res = await fetch(`${API_BASE_URL}/assistance/my-requests${q}`, {
-    headers: getAuthHeaders(token),
-    cache: "no-store",
-  });
-  return parseApiJson<AssistanceRequestDetail[]>(res);
+  try {
+    const q = caseId ? `?case_id=${encodeURIComponent(caseId)}` : "";
+    const res = await fetch(`${API_BASE_URL}/assistance/my-requests${q}`, {
+      headers: getAuthHeaders(token),
+      cache: "no-store",
+    });
+    return parseApiJson<AssistanceRequestDetail[]>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to load assistance requests." } };
+  }
 }
 
 export async function sendAssistanceMessage(
@@ -1216,51 +1240,95 @@ export async function sendAssistanceMessage(
   messageText: string,
   token?: string | null
 ): Promise<ApiResponse<AssistanceRequestDetail>> {
-  const res = await fetch(`${API_BASE_URL}/assistance/requests/${requestId}/messages`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
-    body: JSON.stringify({ message_text: messageText }),
-  });
-  return parseApiJson<AssistanceRequestDetail>(res);
+  try {
+    const res = await fetch(`${API_BASE_URL}/assistance/requests/${requestId}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
+      body: JSON.stringify({ message_text: messageText }),
+    });
+    return parseApiJson<AssistanceRequestDetail>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to send message." } };
+  }
+}
+
+export async function fetchAssistanceNotifications(
+  token?: string | null
+): Promise<ApiResponse<import("@/types").AssistanceNotificationItem[]>> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/assistance/notifications`, {
+      headers: getAuthHeaders(token),
+      cache: "no-store",
+    });
+    return parseApiJson(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to load assistance notifications." } };
+  }
 }
 
 // Helper endpoints
 export async function fetchHelperOverview(token?: string | null): Promise<ApiResponse<any>> {
-  const res = await fetch(`${API_BASE_URL}/assistance/helper/overview`, {
-    headers: getAuthHeaders(token),
-    cache: "no-store",
-  });
-  return parseApiJson<any>(res);
+  try {
+    const res = await fetch(`${API_BASE_URL}/assistance/helper/overview`, {
+      headers: getAuthHeaders(token),
+      cache: "no-store",
+    });
+    return parseApiJson<any>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to connect to helper overview API." } };
+  }
 }
 
 export async function fetchHelperRequests(token?: string | null): Promise<ApiResponse<AssistanceRequestDetail[]>> {
-  const res = await fetch(`${API_BASE_URL}/assistance/helper/requests`, {
-    headers: getAuthHeaders(token),
-    cache: "no-store",
-  });
-  return parseApiJson<AssistanceRequestDetail[]>(res);
+  try {
+    const res = await fetch(`${API_BASE_URL}/assistance/helper/requests`, {
+      headers: getAuthHeaders(token),
+      cache: "no-store",
+    });
+    return parseApiJson<AssistanceRequestDetail[]>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to load helper request queue." } };
+  }
 }
 
 export async function fetchHelperRequestDetail(
   requestId: string,
   token?: string | null
 ): Promise<ApiResponse<AssistanceRequestDetail>> {
-  const res = await fetch(`${API_BASE_URL}/assistance/helper/requests/${requestId}`, {
-    headers: getAuthHeaders(token),
-    cache: "no-store",
-  });
-  return parseApiJson<AssistanceRequestDetail>(res);
+  try {
+    const res = await fetch(`${API_BASE_URL}/assistance/helper/requests/${requestId}`, {
+      headers: getAuthHeaders(token),
+      cache: "no-store",
+    });
+    return parseApiJson<AssistanceRequestDetail>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to load request details." } };
+  }
+}
+
+export function getHelperEvidencePreviewUrl(
+  requestId: string,
+  evidenceId: string,
+  token?: string | null
+): string {
+  const t = token || (typeof window !== "undefined" ? localStorage.getItem("goldenhour_token") : "");
+  const qs = t ? `?token=${encodeURIComponent(t)}` : "";
+  return `${API_BASE_URL}/assistance/helper/requests/${encodeURIComponent(requestId)}/evidence/${encodeURIComponent(evidenceId)}/preview${qs}`;
 }
 
 export async function acceptAssistanceRequest(
   requestId: string,
   token?: string | null
 ): Promise<ApiResponse<AssistanceRequestDetail>> {
-  const res = await fetch(`${API_BASE_URL}/assistance/helper/requests/${requestId}/accept`, {
-    method: "POST",
-    headers: getAuthHeaders(token),
-  });
-  return parseApiJson<AssistanceRequestDetail>(res);
+  try {
+    const res = await fetch(`${API_BASE_URL}/assistance/helper/requests/${requestId}/accept`, {
+      method: "POST",
+      headers: getAuthHeaders(token),
+    });
+    return parseApiJson<AssistanceRequestDetail>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to accept assistance request." } };
+  }
 }
 
 export async function rejectAssistanceRequest(
@@ -1268,14 +1336,18 @@ export async function rejectAssistanceRequest(
   reason = "",
   token?: string | null
 ): Promise<ApiResponse<AssistanceRequestDetail>> {
-  const res = await fetch(
-    `${API_BASE_URL}/assistance/helper/requests/${requestId}/reject?reason=${encodeURIComponent(reason)}`,
-    {
-      method: "POST",
-      headers: getAuthHeaders(token),
-    }
-  );
-  return parseApiJson<AssistanceRequestDetail>(res);
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/assistance/helper/requests/${requestId}/reject?reason=${encodeURIComponent(reason)}`,
+      {
+        method: "POST",
+        headers: getAuthHeaders(token),
+      }
+    );
+    return parseApiJson<AssistanceRequestDetail>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to reject assistance request." } };
+  }
 }
 
 export async function submitHelperProposal(
@@ -1283,12 +1355,16 @@ export async function submitHelperProposal(
   payload: { proposed_actions: string; guidance_notes: string; estimated_timeline: string },
   token?: string | null
 ): Promise<ApiResponse<AssistanceRequestDetail>> {
-  const res = await fetch(`${API_BASE_URL}/assistance/helper/requests/${requestId}/proposal`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
-    body: JSON.stringify(payload),
-  });
-  return parseApiJson<AssistanceRequestDetail>(res);
+  try {
+    const res = await fetch(`${API_BASE_URL}/assistance/helper/requests/${requestId}/proposal`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
+      body: JSON.stringify(payload),
+    });
+    return parseApiJson<AssistanceRequestDetail>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to submit action proposal." } };
+  }
 }
 
 export async function updateAssistanceProgress(
@@ -1296,23 +1372,45 @@ export async function updateAssistanceProgress(
   payload: { status: AssistanceStatus; progress_summary?: string; support_note?: string },
   token?: string | null
 ): Promise<ApiResponse<AssistanceRequestDetail>> {
-  const res = await fetch(`${API_BASE_URL}/assistance/helper/requests/${requestId}/progress`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
-    body: JSON.stringify(payload),
-  });
-  return parseApiJson<AssistanceRequestDetail>(res);
+  try {
+    const res = await fetch(`${API_BASE_URL}/assistance/helper/requests/${requestId}/progress`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
+      body: JSON.stringify(payload),
+    });
+    return parseApiJson<AssistanceRequestDetail>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to update progress." } };
+  }
 }
 
 // ============================================================================
 // Admin Dashboard Endpoints
 // ============================================================================
-export async function fetchAdminAnalytics(token?: string | null): Promise<ApiResponse<AdminAnalyticsResponse>> {
-  const res = await fetch(`${API_BASE_URL}/admin/analytics`, {
-    headers: getAuthHeaders(token),
-    cache: "no-store",
-  });
-  return parseApiJson<AdminAnalyticsResponse>(res);
+export async function fetchAdminAnalytics(
+  tokenOrFilters?:
+    | string
+    | null
+    | { range_days?: number; start_date?: string; end_date?: string; dataset?: string },
+  maybeToken?: string | null
+): Promise<ApiResponse<AdminAnalyticsResponse>> {
+  try {
+    const filters = typeof tokenOrFilters === "object" && tokenOrFilters !== null ? tokenOrFilters : undefined;
+    const token = typeof tokenOrFilters === "string" ? tokenOrFilters : maybeToken;
+    const qs = new URLSearchParams();
+    if (filters?.range_days) qs.set("range_days", String(filters.range_days));
+    if (filters?.start_date) qs.set("start_date", filters.start_date);
+    if (filters?.end_date) qs.set("end_date", filters.end_date);
+    if (filters?.dataset) qs.set("dataset", filters.dataset);
+    const queryStr = qs.toString() ? `?${qs.toString()}` : "";
+    const res = await fetch(`${API_BASE_URL}/admin/analytics${queryStr}`, {
+      headers: getAuthHeaders(token),
+      cache: "no-store",
+    });
+    return parseApiJson<AdminAnalyticsResponse>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to connect to Admin analytics API." } };
+  }
 }
 
 export async function fetchAdminCases(
@@ -1320,26 +1418,78 @@ export async function fetchAdminCases(
     search?: string;
     category?: string;
     status_filter?: string;
+    dataset?: string;
     sort_by?: string;
     sort_dir?: string;
     page?: number;
     page_size?: number;
   },
   token?: string | null
-): Promise<ApiResponse<{ items: any[]; total: number; page: number; page_size: number; total_pages: number }>> {
-  const qs = new URLSearchParams();
-  if (params.search) qs.set("search", params.search);
-  if (params.category) qs.set("category", params.category);
-  if (params.status_filter) qs.set("status_filter", params.status_filter);
-  if (params.sort_by) qs.set("sort_by", params.sort_by);
-  if (params.sort_dir) qs.set("sort_dir", params.sort_dir);
-  if (params.page) qs.set("page", String(params.page));
-  if (params.page_size) qs.set("page_size", String(params.page_size));
-  const res = await fetch(`${API_BASE_URL}/admin/cases?${qs.toString()}`, {
-    headers: getAuthHeaders(token),
-    cache: "no-store",
-  });
-  return parseApiJson(res);
+): Promise<
+  ApiResponse<{
+    items: any[];
+    total: number;
+    page: number;
+    page_size: number;
+    total_pages: number;
+    categories?: string[];
+  }>
+> {
+  try {
+    const qs = new URLSearchParams();
+    if (params.search) qs.set("search", params.search);
+    if (params.category) qs.set("category", params.category);
+    if (params.status_filter) qs.set("status_filter", params.status_filter);
+    if (params.dataset) qs.set("dataset", params.dataset);
+    if (params.sort_by) qs.set("sort_by", params.sort_by);
+    if (params.sort_dir) qs.set("sort_dir", params.sort_dir);
+    if (params.page) qs.set("page", String(params.page));
+    if (params.page_size) qs.set("page_size", String(params.page_size));
+    const res = await fetch(`${API_BASE_URL}/admin/cases?${qs.toString()}`, {
+      headers: getAuthHeaders(token),
+      cache: "no-store",
+    });
+    return parseApiJson(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to load admin cases." } };
+  }
+}
+
+export async function fetchAdminCaseDetail(
+  caseId: string,
+  token?: string | null
+): Promise<ApiResponse<import("@/types").AdminCaseDetail>> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/cases/${encodeURIComponent(caseId)}`, {
+      headers: getAuthHeaders(token),
+      cache: "no-store",
+    });
+    return parseApiJson(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to load case details." } };
+  }
+}
+
+export function getAdminEvidencePreviewUrl(
+  caseId: string,
+  evidenceId: string,
+  token?: string | null
+): string {
+  const t = token || (typeof window !== "undefined" ? localStorage.getItem("goldenhour_token") : "");
+  const qs = t ? `?token=${encodeURIComponent(t)}` : "";
+  return `${API_BASE_URL}/admin/cases/${encodeURIComponent(caseId)}/evidence/${encodeURIComponent(evidenceId)}/preview${qs}`;
+}
+
+export function getAdminComplaintPdfUrl(
+  caseId: string,
+  docType: string,
+  token?: string | null,
+  language: string = "en"
+): string {
+  const t = token || (typeof window !== "undefined" ? localStorage.getItem("goldenhour_token") : "");
+  const qs = new URLSearchParams({ language });
+  if (t) qs.set("token", t);
+  return `${API_BASE_URL}/admin/cases/${encodeURIComponent(caseId)}/complaints/${encodeURIComponent(docType)}/pdf?${qs.toString()}`;
 }
 
 export async function updateAdminCaseStatus(
@@ -1347,20 +1497,42 @@ export async function updateAdminCaseStatus(
   statusValue: string,
   token?: string | null
 ): Promise<ApiResponse<any>> {
-  const res = await fetch(`${API_BASE_URL}/admin/cases/${caseId}/status`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
-    body: JSON.stringify({ status: statusValue }),
-  });
-  return parseApiJson(res);
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/cases/${caseId}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
+      body: JSON.stringify({ status: statusValue }),
+    });
+    return parseApiJson(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to update case status." } };
+  }
 }
 
 export async function fetchAdminHelpers(token?: string | null): Promise<ApiResponse<UserProfile[]>> {
-  const res = await fetch(`${API_BASE_URL}/admin/helpers`, {
-    headers: getAuthHeaders(token),
-    cache: "no-store",
-  });
-  return parseApiJson<UserProfile[]>(res);
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/helpers`, {
+      headers: getAuthHeaders(token),
+      cache: "no-store",
+    });
+    return parseApiJson<UserProfile[]>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to load helper accounts." } };
+  }
+}
+
+export async function fetchAdminHelpersActivity(
+  token?: string | null
+): Promise<ApiResponse<import("@/types").AdminHelperActivityResponse>> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/helpers/activity`, {
+      headers: getAuthHeaders(token),
+      cache: "no-store",
+    });
+    return parseApiJson(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to load helper activity." } };
+  }
 }
 
 export async function updateAdminHelperStatus(
@@ -1368,22 +1540,32 @@ export async function updateAdminHelperStatus(
   helperStatus: HelperStatus,
   token?: string | null
 ): Promise<ApiResponse<UserProfile>> {
-  const res = await fetch(`${API_BASE_URL}/admin/helpers/${helperId}/status`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
-    body: JSON.stringify({ helper_status: helperStatus }),
-  });
-  return parseApiJson<UserProfile>(res);
+  try {
+    const res = await fetch(`${API_BASE_URL}/admin/helpers/${encodeURIComponent(helperId)}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
+      body: JSON.stringify({ helper_status: helperStatus }),
+    });
+    return parseApiJson<UserProfile>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Network error updating helper status." } };
+  }
 }
 
 export async function fetchAdminAssistance(
-  token?: string | null
+  token?: string | null,
+  statusFilter?: string
 ): Promise<ApiResponse<AssistanceRequestDetail[]>> {
-  const res = await fetch(`${API_BASE_URL}/admin/assistance`, {
-    headers: getAuthHeaders(token),
-    cache: "no-store",
-  });
-  return parseApiJson<AssistanceRequestDetail[]>(res);
+  try {
+    const qs = statusFilter && statusFilter !== "ALL" ? `?status_filter=${encodeURIComponent(statusFilter)}` : "";
+    const res = await fetch(`${API_BASE_URL}/admin/assistance${qs}`, {
+      headers: getAuthHeaders(token),
+      cache: "no-store",
+    });
+    return parseApiJson<AssistanceRequestDetail[]>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to load assistance requests." } };
+  }
 }
 
 

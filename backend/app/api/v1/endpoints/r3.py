@@ -70,9 +70,16 @@ def trigger_r3_analysis(admin: UserProfile = Depends(require_admin)):
 def seed_r3_sample_cases(admin: UserProfile = Depends(require_admin)):
     """Admin-only: Seeds 30 realistic sample fraud cases into the database for R3 pattern analysis."""
     summary = r3_service.seed_sample_cases()
+    if summary.get("duplicate_prevented"):
+        msg = (
+            f"All {summary.get('already_seeded_count', 30)} sample cases already exist "
+            f"(duplicate seeding prevented); {summary['clusters_detected']} clusters active."
+        )
+    else:
+        msg = f"Seeded {summary['seeded_new_cases']} sample cases; {summary['clusters_detected']} clusters detected."
     return ApiResponse(
         success=True,
-        message=f"Seeded {summary['seeded_new_cases']} sample cases; {summary['clusters_detected']} clusters detected.",
+        message=msg,
         data=summary,
     )
 

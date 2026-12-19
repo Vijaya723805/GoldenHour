@@ -10,8 +10,11 @@ Strict Integrity Mandate:
 - Compute all metrics strictly from real pipeline outputs vs verified ground truth.
 """
 
+import argparse
+import concurrent.futures
 import csv
 import json
+import os
 import re
 import sys
 import time
@@ -225,12 +228,87 @@ def compare_field(field: str, expected: Any, extracted: Any) -> Tuple[bool, str]
     return (True, "CORRECT") if exp_n == ext_n else (False, "INCORRECT")
 
 
-def run_realistic_evaluation(save_report: bool = True) -> Dict[str, Any]:
+CORE_5_FIELDS = [
+    "transaction_id",
+    "transaction_amount",
+    "transaction_date",
+    "transaction_time",
+    "upi_id",
+]
+
+DEFAULT_SCREENSHOT_TIMEOUT_SECONDS = 30.0
+DEFAULT_MAX_RETRIES = 1
+
+
+def _atomic_write_json(target_path: Path, payload: Any) -> None:
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = target_path.with_suffix(target_path.suffix + ".tmp")
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2)
+    os.replace(tmp_path, target_path)
+
+
+def _run_pipeline_once(img_path: str, mime: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    ocr_res = ocr_service.extract_text(img_path)
+    analysis = claude_service.analyze_evidence(img_path, mime_type=mime, ocr_result=ocr_res)
+    return ocr_res, analysis
+
+
+def _evaluate_screenshot_with_retry(
+    img_path: Path,
+    mime: str,
+    timeout_seconds: float,
+    max_retries: int,
+) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]], Optional[str], int]:
+    """
+    Runs OCR + extraction with explicit per-attempt timeout and bounded retries.
+    Does not block on shutdown if a worker hangs.
+    Returns (ocr_res, analysis, error_message, attempts_used).
+    """
+    last_err: Optional[str] = None
+    attempts = 0
+    for attempt in range(max_retries + 1):
+        attempts = attempt + 1
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        future = executor.submit(_run_pipeline_once, str(img_path), mime)
+        try:
+            ocr_res, analysis = future.result(timeout=timeout_seconds)
+            executor.shutdown(wait=False)
+            return ocr_res, analysis, None, attempts
+        except concurrent.futures.TimeoutError:
+            future.cancel()
+            executor.shutdown(wait=False, cancel_futures=True)
+            last_err = f"Timeout after {timeout_seconds:.1f}s (attempt {attempts}/{max_retries + 1})"
+        except Exception as exc:
+            executor.shutdown(wait=False, cancel_futures=True)
+            last_err = f"{type(exc).__name__}: {exc}"
+    return None, None, last_err, attempts
+
+
+def run_realistic_evaluation(
+    save_report: bool = True,
+    timeout_seconds: float = DEFAULT_SCREENSHOT_TIMEOUT_SECONDS,
+    max_retries: int = DEFAULT_MAX_RETRIES,
+    verbose: bool = True,
+) -> Dict[str, Any]:
     gt_path = EVAL_DIR / "challenging_dataset" / "challenging_ground_truth.json"
     with open(gt_path, "r", encoding="utf-8") as f:
         dataset = json.load(f)
 
+    total_samples = len(dataset)
     started = time.perf_counter()
+
+    reports_dir = EVAL_DIR / "reports"
+    intermediate_path = reports_dir / "realistic_evaluation_intermediate.json"
+
+    if verbose:
+        print("=" * 84, flush=True)
+        print(
+            f"Starting GoldenHour Realistic Evaluation: {total_samples} screenshots | "
+            f"OCR={ocr_service.ocr_engine} | Timeout={timeout_seconds}s | Retries={max_retries}",
+            flush=True,
+        )
+        print("=" * 84, flush=True)
 
     # OCR totals
     ocr_tokens_matched = 0
@@ -275,8 +353,9 @@ def run_realistic_evaluation(save_report: bool = True) -> Dict[str, Any]:
 
     per_sample_results: List[Dict[str, Any]] = []
     field_errors_list: List[Dict[str, Any]] = []
+    failed_samples: List[Dict[str, Any]] = []
 
-    for entry in dataset:
+    for idx, entry in enumerate(dataset, start=1):
         img_path = EVAL_DIR / entry["file_path"]
         app_name = entry["app"]
         q_prof = entry["quality_profile"]
@@ -296,8 +375,32 @@ def run_realistic_evaluation(save_report: bool = True) -> Dict[str, Any]:
         mime = "image/jpeg" if str(img_path).lower().endswith((".jpg", ".jpeg")) else "image/png"
         t0 = time.perf_counter()
 
-        # 1. Measure raw OCR extraction independently
-        ocr_res = ocr_service.extract_text(str(img_path))
+        # 1. Run OCR + extraction + classification with timeout & limited retries
+        ocr_res, analysis, run_error, attempts_used = _evaluate_screenshot_with_retry(
+            img_path=img_path,
+            mime=mime,
+            timeout_seconds=timeout_seconds,
+            max_retries=max_retries,
+        )
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
+
+        if run_error or ocr_res is None or analysis is None:
+            failed_samples.append({
+                "id": entry["id"],
+                "app": app_name,
+                "file_path": entry["file_path"],
+                "error": run_error or "Unknown extraction error",
+                "attempts": attempts_used,
+            })
+            ocr_res = {"text": "", "engine": "error"}
+            analysis = {
+                "transaction": {},
+                "field_confidence": {},
+                "fraud_analysis": {},
+                "transaction_classification": {},
+                "requires_manual_verification": True,
+            }
+
         ocr_metrics = compute_ocr_token_metrics(ocr_res.get("text", ""), entry.get("ocr_expected_tokens", []))
         ocr_tokens_matched += ocr_metrics["matched"]
         ocr_tokens_total += ocr_metrics["total"]
@@ -305,10 +408,6 @@ def run_realistic_evaluation(save_report: bool = True) -> Dict[str, Any]:
         quality_ocr_stats[q_prof]["matched"] += ocr_metrics["matched"]
         quality_ocr_stats[q_prof]["total"] += ocr_metrics["total"]
         quality_ocr_stats[q_prof]["sims"].append(ocr_metrics["avg_char_similarity_pct"])
-
-        # 2. Run full extraction + classification + fraud analysis
-        analysis = claude_service.analyze_evidence(str(img_path), mime_type=mime)
-        elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
 
         tx = analysis.get("transaction", {}) or {}
         fc = analysis.get("field_confidence", {}) or {}
@@ -473,6 +572,9 @@ def run_realistic_evaluation(save_report: bool = True) -> Dict[str, Any]:
             "resolution": entry["resolution"],
             "font": entry["font"],
             "file_path": entry["file_path"],
+            "status": "FAILED" if run_error else "OK",
+            "error": run_error,
+            "attempts": attempts_used,
             "ocr_token_accuracy_pct": ocr_metrics["token_accuracy_pct"],
             "ocr_char_similarity_pct": ocr_metrics["avg_char_similarity_pct"],
             "correct_fields": shot_correct,
@@ -496,7 +598,30 @@ def run_realistic_evaluation(save_report: bool = True) -> Dict[str, Any]:
             "fields": field_details,
         })
 
-    total_samples = len(dataset)
+        remaining = total_samples - idx
+        if verbose:
+            status_tag = f"FAILED ({run_error})" if run_error else ("RETRY_OK" if attempts_used > 1 else "OK")
+            print(
+                f"[{idx:02d}/{total_samples}] {entry['id']:<10} | App: {app_name:<10} | "
+                f"Done: {idx:<2} | Left: {remaining:<2} | OCR: {ocr_metrics['token_accuracy_pct']:5.1f}% | "
+                f"Fields: {shot_correct}/{len(FIELDS)} | {elapsed_ms:6.0f}ms | {status_tag}",
+                flush=True,
+            )
+
+        if save_report and (idx % 5 == 0 or idx == total_samples or run_error):
+            _atomic_write_json(
+                intermediate_path,
+                {
+                    "updated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                    "completed": idx,
+                    "total": total_samples,
+                    "remaining": remaining,
+                    "failed_count": len(failed_samples),
+                    "failed_samples": failed_samples,
+                    "per_sample_results": per_sample_results,
+                },
+            )
+
     total_duration_s = round(time.perf_counter() - started, 2)
 
     # Aggregate OCR metrics
@@ -505,6 +630,9 @@ def run_realistic_evaluation(save_report: bool = True) -> Dict[str, Any]:
 
     # Aggregate Extraction metrics
     overall_field_acc_pct = round((total_correct / total_fields) * 100, 2) if total_fields else 0.0
+    core_5_correct = sum(field_stats[f]["correct"] for f in CORE_5_FIELDS)
+    core_5_total = sum(field_stats[f]["total"] for f in CORE_5_FIELDS)
+    core_5_acc_pct = round((core_5_correct / core_5_total) * 100, 2) if core_5_total else 0.0
     field_wise_accuracy = {
         fld: {
             "total_samples": st["total"],
@@ -559,6 +687,9 @@ def run_realistic_evaluation(save_report: bool = True) -> Dict[str, Any]:
         "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "dataset": "challenging_dataset (80 diverse UPI screenshots across PhonePe, Google Pay, Paytm, BHIM)",
         "total_test_samples": total_samples,
+        "completed_samples": total_samples - len(failed_samples),
+        "failed_samples_count": len(failed_samples),
+        "failed_samples": failed_samples,
         "total_evaluation_seconds": total_duration_s,
         "ocr_extraction_metrics": {
             "total_expected_tokens": ocr_tokens_total,
@@ -574,6 +705,9 @@ def run_realistic_evaluation(save_report: bool = True) -> Dict[str, Any]:
             "missing_predictions": total_missing,
             "total_failed_predictions": total_field_errors,
             "overall_extraction_accuracy_pct": overall_field_acc_pct,
+            "core_5_fields_correct": core_5_correct,
+            "core_5_fields_total": core_5_total,
+            "core_5_fields_accuracy_pct": core_5_acc_pct,
             "field_wise_accuracy": field_wise_accuracy,
         },
         "confidence_and_manual_verification": {
@@ -624,17 +758,27 @@ def run_realistic_evaluation(save_report: bool = True) -> Dict[str, Any]:
         "per_sample_results": per_sample_results,
     }
 
+    report_paths: Dict[str, str] = {}
     if save_report:
-        reports_dir = EVAL_DIR / "reports"
         reports_dir.mkdir(parents=True, exist_ok=True)
+        json_path = reports_dir / "realistic_evaluation_report.json"
+        csv_path = reports_dir / "realistic_evaluation_report.csv"
+        md_path = reports_dir / "realistic_evaluation_report.md"
 
-        with open(reports_dir / "realistic_evaluation_report.json", "w", encoding="utf-8") as f:
-            json.dump(report, f, indent=2)
+        report_paths = {
+            "json": str(json_path.resolve()),
+            "csv": str(csv_path.resolve()),
+            "markdown": str(md_path.resolve()),
+            "intermediate": str(intermediate_path.resolve()),
+        }
+        report["report_paths"] = report_paths
 
-        with open(reports_dir / "realistic_evaluation_report.csv", "w", newline="", encoding="utf-8") as f:
+        _atomic_write_json(json_path, report)
+
+        with open(csv_path, "w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
             writer.writerow([
-                "id", "app", "layout", "quality_profile", "resolution", "font",
+                "id", "app", "layout", "quality_profile", "resolution", "font", "status",
                 "ocr_token_accuracy_pct", "ocr_char_similarity_pct",
                 "field_accuracy_pct", "requires_manual_verification",
                 "amount_status", "amount_conf",
@@ -653,6 +797,7 @@ def run_realistic_evaluation(save_report: bool = True) -> Dict[str, Any]:
                 fd = row["fraud_detection"]
                 writer.writerow([
                     row["id"], row["app"], row["layout"], row["quality_profile"], row["resolution"], row["font"],
+                    row.get("status", "OK"),
                     row["ocr_token_accuracy_pct"], row["ocr_char_similarity_pct"],
                     row["field_accuracy_pct"], row["requires_manual_verification"],
                     fl["transaction_amount"]["status"], fl["transaction_amount"]["confidence"],
@@ -672,15 +817,16 @@ def run_realistic_evaluation(save_report: bool = True) -> Dict[str, Any]:
             "",
             f"- **Generated At:** {report['generated_at']}",
             f"- **Dataset:** {report['dataset']}",
-            f"- **Total Test Samples:** {report['total_test_samples']}",
+            f"- **Total Test Samples:** {report['total_test_samples']} (Completed: {report['completed_samples']}, Failed: {report['failed_samples_count']})",
             f"- **Evaluation Duration:** {report['total_evaluation_seconds']}s",
             "",
             "## 1. OCR Extraction Accuracy (Raw OCR vs Expected Tokens)",
             f"- **Token Recognition Accuracy:** {ocr_token_acc_pct}% ({ocr_tokens_matched}/{ocr_tokens_total})",
             f"- **Average Character Similarity:** {ocr_char_sim_pct}%",
             "",
-            "## 2. Independent Field Extraction Accuracy (7 Fields)",
-            f"- **Overall Field Accuracy:** {overall_field_acc_pct}% ({total_correct}/{total_fields} correct | {total_missing} missing | {total_incorrect} incorrect)",
+            "## 2. Independent Field Extraction Accuracy (7 Fields & Core 5 Fields)",
+            f"- **Core 5-Field Accuracy (UTR, Amount, Date, Time, Payee UPI ID):** {core_5_acc_pct}% ({core_5_correct}/{core_5_total})",
+            f"- **Overall 7-Field Accuracy:** {overall_field_acc_pct}% ({total_correct}/{total_fields} correct | {total_missing} missing | {total_incorrect} incorrect)",
             "",
             "| Field | Total | Correct | Missing | Incorrect | Accuracy % | Avg Conf | Manual Review Flagged |",
             "|---|---:|---:|---:|---:|---:|---:|---:|",
@@ -721,7 +867,7 @@ def run_realistic_evaluation(save_report: bool = True) -> Dict[str, Any]:
                 f"| `{qp}` | {st['samples']} | {st['ocr_token_accuracy_pct']}% | {st['ocr_char_similarity_pct']}% | {st['field_extraction_accuracy_pct']}% |"
             )
 
-        with open(reports_dir / "realistic_evaluation_report.md", "w", encoding="utf-8") as f:
+        with open(md_path, "w", encoding="utf-8") as f:
             f.write("\n".join(md_lines) + "\n")
 
     return report
@@ -734,16 +880,17 @@ def print_realistic_report(report: Dict[str, Any]):
     fr = report["fraud_detection_metrics"]
     cm = report["confidence_and_manual_verification"]
 
-    print("=" * 84)
+    print("\n" + "=" * 84, flush=True)
     print("GOLDENHOUR REALISTIC MULTI-METRIC EVALUATION REPORT (80 CHALLENGING SAMPLES)")
     print("=" * 84)
-    print(f"Total Test Samples         : {report['total_test_samples']}")
+    print(f"Total Test Samples         : {report['total_test_samples']} (Completed: {report.get('completed_samples', report['total_test_samples'])}, Failed: {report.get('failed_samples_count', 0)})")
     print(f"Total Duration             : {report['total_evaluation_seconds']}s")
     print(f"\n[1] OCR Extraction Accuracy (Raw OCR):")
     print(f"    Token Recognition      : {ocr['ocr_token_accuracy_pct']}% ({ocr['correct_tokens_recognized']}/{ocr['total_expected_tokens']})")
     print(f"    Avg Char Similarity    : {ocr['ocr_avg_char_similarity_pct']}%")
-    print(f"\n[2] Structured Field Extraction Accuracy (7 Independent Fields):")
-    print(f"    Overall Field Accuracy : {ext['overall_extraction_accuracy_pct']}% ({ext['correct_predictions']}/{ext['total_evaluated_fields']} correct | Missing: {ext['missing_predictions']}, Incorrect: {ext['incorrect_predictions']})")
+    print(f"\n[2] Structured Field Extraction Accuracy:")
+    print(f"    Core 5-Field Accuracy  : {ext.get('core_5_fields_accuracy_pct', 0.0)}% ({ext.get('core_5_fields_correct', 0)}/{ext.get('core_5_fields_total', 0)} | UTR, Amount, Date, Time, Payee UPI)")
+    print(f"    Overall 7-Field Acc    : {ext['overall_extraction_accuracy_pct']}% ({ext['correct_predictions']}/{ext['total_evaluated_fields']} correct | Missing: {ext['missing_predictions']}, Incorrect: {ext['incorrect_predictions']})")
     for fld, st in ext["field_wise_accuracy"].items():
         print(f"    - {fld:<20}: {st['accuracy_pct']:6.2f}% ({st['correct_predictions']}/{st['total_samples']}) | Miss: {st['missing_predictions']}, Incorr: {st['incorrect_predictions']} | AvgConf: {st['avg_confidence']:.2f} | Flagged: {st['manual_verification_requested_count']}")
     print(f"\n[3] Confidence & Manual Verification Calibration:")
@@ -763,9 +910,25 @@ def print_realistic_report(report: Dict[str, Any]):
     print(f"\n[6] Application-wise Field Extraction Accuracy:")
     for app, st in report["application_wise_accuracy"].items():
         print(f"    - {app:<12}: {st['accuracy_pct']:6.2f}% ({st['correct_predictions']}/{st['total_fields']}) across {st['samples']} samples")
-    print("=" * 84)
+    if report.get("report_paths"):
+        print(f"\n[7] Generated Report Files:")
+        for kind, p in report["report_paths"].items():
+            print(f"    - {kind.upper():<12}: {p}")
+    print("=" * 84, flush=True)
 
 
 if __name__ == "__main__":
-    rep = run_realistic_evaluation(save_report=True)
+    parser = argparse.ArgumentParser(description="GoldenHour Realistic Multi-Metric Evaluation Suite")
+    parser.add_argument("--timeout", type=float, default=DEFAULT_SCREENSHOT_TIMEOUT_SECONDS, help="Per-screenshot timeout in seconds")
+    parser.add_argument("--retries", type=int, default=DEFAULT_MAX_RETRIES, help="Max retries per failed/timed-out screenshot")
+    parser.add_argument("--no-save", action="store_true", help="Do not write report files")
+    args = parser.parse_args()
+
+    rep = run_realistic_evaluation(
+        save_report=not args.no_save,
+        timeout_seconds=args.timeout,
+        max_retries=args.retries,
+        verbose=True,
+    )
     print_realistic_report(rep)
+    sys.exit(0)

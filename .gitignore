@@ -56,3 +56,7 @@ yarn-error.log*
 pnpm-debug.log*
 *.log
 frontend/tsconfig.tsbuildinfo
+
+# Supabase CLI temporary/local branch state
+supabase/.temp/
+supabase/.branches/

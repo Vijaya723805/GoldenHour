@@ -33,7 +33,12 @@ class ClaudeService:
             except Exception:
                 self.client = None
 
-    def analyze_evidence(self, file_path: str, mime_type: str = "image/png") -> Dict[str, Any]:
+    def analyze_evidence(
+        self,
+        file_path: str,
+        mime_type: str = "image/png",
+        ocr_result: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         """
         Extracts transaction details, fraud category, and evidence from screenshot.
         Uses Claude 3.5 Sonnet Vision if configured, or actual OCR & pattern extraction.
@@ -120,7 +125,7 @@ class ClaudeService:
                 pass
 
         # Real OCR + Pattern Extraction Engine (operates locally without third-party API)
-        return self._extract_from_ocr(file_path)
+        return self._extract_from_ocr(file_path, ocr_result=ocr_result)
 
     @staticmethod
     def _compute_field_confidence(
@@ -272,7 +277,9 @@ class ClaudeService:
             "transaction_status": tx_status,
         }
 
-    def _extract_from_ocr(self, file_path: str) -> Dict[str, Any]:
+    def _extract_from_ocr(
+        self, file_path: str, ocr_result: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
         """
         Runs actual local OCR (Windows native / PaddleOCR) and extracts parameters without inventing data.
         Returns null for any parameters not genuinely found in the screenshot, along with genuine
@@ -283,7 +290,12 @@ class ClaudeService:
         quality_warning = None
         quality_metrics: Dict[str, Any] = {"quality_score": 0.90}
 
-        if file_path and os.path.exists(file_path):
+        if ocr_result is not None:
+            raw_text = ocr_result.get("text", "")
+            is_blurry = ocr_result.get("is_blurry", False)
+            quality_warning = ocr_result.get("quality_warning")
+            quality_metrics = ocr_result.get("quality_metrics") or quality_metrics
+        elif file_path and os.path.exists(file_path):
             ocr_res = ocr_service.extract_text(file_path)
             raw_text = ocr_res.get("text", "")
             is_blurry = ocr_res.get("is_blurry", False)

@@ -38,6 +38,19 @@ class Settings(BaseSettings):
     SUPABASE_BUCKET_EVIDENCE: str = Field(
         default="evidence-vault", env="SUPABASE_BUCKET_EVIDENCE"
     )
+    # Optional server-side DDL migration credentials (never expose to frontend or Git)
+    SUPABASE_ACCESS_TOKEN: Optional[str] = Field(
+        default=None, env="SUPABASE_ACCESS_TOKEN"
+    )
+    SUPABASE_DB_URL: Optional[str] = Field(
+        default=None, env="SUPABASE_DB_URL"
+    )
+    DATABASE_URL: Optional[str] = Field(
+        default=None, env="DATABASE_URL"
+    )
+    AUTO_APPLY_MIGRATIONS: bool = Field(
+        default=False, env="AUTO_APPLY_MIGRATIONS"
+    )
 
     # File uploads & storage
     UPLOAD_DIR: str = "uploads"

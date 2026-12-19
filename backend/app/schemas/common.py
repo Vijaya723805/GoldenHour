@@ -18,5 +18,6 @@ class SystemHealthResponse(BaseModel):
     version: str = "1.0.0"
     environment: str = "development"
     database: Dict[str, Any] = Field(default_factory=dict)
+    migrations: Dict[str, Any] = Field(default_factory=dict)
     ai_services: Dict[str, Any] = Field(default_factory=dict)
     timestamp: str = Field(default_factory=lambda: datetime.now().isoformat())

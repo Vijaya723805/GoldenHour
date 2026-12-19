@@ -235,12 +235,10 @@ class OCRService:
 
         img_quality = self.assess_image_quality(file_path)
 
-        # 1. Preprocess Image
-        png_bytes = self.preprocess_image(file_path)
         extracted_text = ""
         engine_used = "none"
 
-        # 2. Try RapidOCR (PaddleOCR ONNX engine - fast, lightweight, accurate)
+        # 1. Try RapidOCR (PaddleOCR ONNX engine - fast, lightweight, accurate)
         if self.rapid_engine:
             try:
                 res, _ = self.rapid_engine(file_path)
@@ -255,11 +253,13 @@ class OCRService:
             except Exception as e:
                 print(f"[OCRService] RapidOCR error: {e}")
 
-        # 3. Try Windows Native OCR if RapidOCR did not extract text
-        if (not extracted_text or len(extracted_text.strip()) < 10) and WINSDK_AVAILABLE and png_bytes:
-            extracted_text = self._extract_with_winsdk(png_bytes)
-            if extracted_text and len(extracted_text.strip()) > 10:
-                engine_used = "windows_native_ocr"
+        # 2. Try Windows Native OCR only if RapidOCR did not extract enough text
+        if (not extracted_text or len(extracted_text.strip()) < 10) and WINSDK_AVAILABLE:
+            png_bytes = self.preprocess_image(file_path)
+            if png_bytes:
+                extracted_text = self._extract_with_winsdk(png_bytes)
+                if extracted_text and len(extracted_text.strip()) > 10:
+                    engine_used = "windows_native_ocr"
 
         # 4. Fallback to PaddleOCR if available
         if (not extracted_text or len(extracted_text.strip()) < 10) and self.paddle_engine:
