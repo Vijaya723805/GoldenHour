@@ -296,9 +296,19 @@ class DashboardService:
     def _persist_case(self, case: FraudCaseDetail) -> None:
         client = self._database_client()
         if client is not None:
-            client.table("fraud_cases").upsert(
-                self._case_database_row(case), on_conflict="id"
-            ).execute()
+            row = self._case_database_row(case)
+            try:
+                client.table("fraud_cases").upsert(row, on_conflict="id").execute()
+            except Exception as exc:
+                if "PGRST204" in str(exc):
+                    fallback_row = {
+                        k: v
+                        for k, v in row.items()
+                        if k not in ("is_sample_data", "app_used", "sender_upi_id", "beneficiary_name", "extraction_confirmed")
+                    }
+                    client.table("fraud_cases").upsert(fallback_row, on_conflict="id").execute()
+                else:
+                    raise
 
     def _persist_case_evidence(
         self,

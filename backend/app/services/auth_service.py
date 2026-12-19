@@ -2,7 +2,7 @@ import uuid
 import hashlib
 import json
 from pathlib import Path
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, Optional
 from app.schemas.auth import (
     UserProfile,
@@ -31,6 +31,11 @@ class LegacyRecoveryRequiredError(ValueError):
 
 class RoleAccessDeniedError(PermissionError):
     """Raised when role verification, helper approval, or account status blocks access."""
+    pass
+
+
+class HelperStatusConflictError(ValueError):
+    """Raised when attempting a duplicate or redundant helper status transition."""
     pass
 
 
@@ -242,9 +247,13 @@ class AuthService:
             needs_password_reset=bool(row.get("needs_password_reset", False)),
         )
 
-    def _sync_supabase_app_metadata(self, supa_user_id: str, profile: UserProfile) -> None:
+    def _sync_supabase_app_metadata(
+        self, supa_user_id: str, profile: UserProfile, raise_on_error: bool = False
+    ) -> None:
         """Persists authoritative role & helper approval metadata in Supabase Auth app_metadata (server-only)."""
         if not db_manager.admin_client:
+            if raise_on_error and db_manager.is_connected:
+                raise RuntimeError("SUPABASE_SERVICE_ROLE_KEY is required to persist helper status in Supabase Auth.")
             return
         try:
             db_manager.admin_client.auth.admin.update_user_by_id(
@@ -264,6 +273,8 @@ class AuthService:
             )
         except Exception as e:
             print(f"[AuthService] Supabase app_metadata sync note: {e}")
+            if raise_on_error:
+                raise RuntimeError(f"Failed to update helper authorization in Supabase Auth: {e}") from e
 
     def _fetch_or_upsert_supabase_profile(
         self,
@@ -680,20 +691,31 @@ class AuthService:
             return None
         client = self._db_client()
         if db_manager.is_connected and client:
+            a_meta: Dict[str, Any] = {}
+            supa_user = None
+            if db_manager.admin_client:
+                try:
+                    u_obj = db_manager.admin_client.auth.admin.get_user_by_id(user_id)
+                    if u_obj and getattr(u_obj, "user", None):
+                        supa_user = u_obj.user
+                        app_m = getattr(supa_user, "app_metadata", None) or {}
+                        user_m = getattr(supa_user, "user_metadata", None) or {}
+                        a_meta = {**user_m, **app_m}
+                except Exception:
+                    pass
             try:
                 res = client.table("profiles").select("*").eq("id", user_id).limit(1).execute()
                 if res.data:
-                    a_meta = {}
-                    if db_manager.admin_client:
-                        try:
-                            u_obj = db_manager.admin_client.auth.admin.get_user_by_id(user_id)
-                            if u_obj and getattr(u_obj, "user", None):
-                                a_meta = getattr(u_obj.user, "app_metadata", None) or {}
-                        except Exception:
-                            pass
                     return self._row_to_profile(res.data[0], app_meta=a_meta)
             except Exception:
                 pass
+            if supa_user is not None:
+                return self._fetch_or_upsert_supabase_profile(
+                    supa_user_id=str(supa_user.id),
+                    email=getattr(supa_user, "email", "") or "",
+                    fallback_meta=getattr(supa_user, "user_metadata", None) or {},
+                    app_meta=getattr(supa_user, "app_metadata", None) or {},
+                )
         for _, rec in self._mock_users.items():
             prof = rec.get("profile")
             if prof and (prof.id == user_id or prof.legacy_user_id == user_id):
@@ -724,34 +746,96 @@ class AuthService:
         rec = self._mock_users.get(normalized)
         return rec.get("profile") if rec else None
 
+    @staticmethod
+    def _sort_dt_utc(dt: Optional[datetime]) -> datetime:
+        if dt is None:
+            return datetime.min.replace(tzinfo=timezone.utc)
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+
     def list_helpers(self) -> list[UserProfile]:
         """Lists all Helper accounts from Supabase (if connected) merged with local fallback."""
         helpers_by_id: Dict[str, UserProfile] = {}
+        seen_emails: set[str] = set()
         client = self._db_client()
         if db_manager.is_connected and client:
             try:
                 rows = client.table("profiles").select("*").execute().data or []
+                rows_by_id = {str(r["id"]): r for r in rows if r.get("id")}
+                auth_users: list[Any] = []
                 auth_meta_map: Dict[str, Dict[str, Any]] = {}
                 if db_manager.admin_client:
                     try:
-                        for u in db_manager.admin_client.auth.admin.list_users():
-                            auth_meta_map[str(u.id)] = getattr(u, "app_metadata", None) or {}
+                        auth_users = db_manager.admin_client.auth.admin.list_users(page=1, per_page=1000)
+                    except TypeError:
+                        auth_users = db_manager.admin_client.auth.admin.list_users()
                     except Exception:
-                        pass
+                        auth_users = []
+                    for u in auth_users:
+                        app_m = getattr(u, "app_metadata", None) or {}
+                        user_m = getattr(u, "user_metadata", None) or {}
+                        auth_meta_map[str(u.id)] = {**user_m, **app_m}
+
                 for row in rows:
                     uid = str(row["id"])
                     prof = self._row_to_profile(row, app_meta=auth_meta_map.get(uid))
                     if prof.role == UserRole.HELPER:
                         helpers_by_id[prof.id] = prof
+                        seen_emails.add(prof.email.strip().lower())
+
+                # Ensure auth users with HELPER role are visible even if profiles row is missing
+                for u in auth_users:
+                    uid = str(u.id)
+                    if uid in helpers_by_id or uid in rows_by_id:
+                        continue
+                    app_m = getattr(u, "app_metadata", None) or {}
+                    if str(app_m.get("role") or "").upper() == UserRole.HELPER.value:
+                        prof = self._fetch_or_upsert_supabase_profile(
+                            supa_user_id=uid,
+                            email=getattr(u, "email", "") or "",
+                            fallback_meta=getattr(u, "user_metadata", None) or {},
+                            app_meta=app_m,
+                        )
+                        helpers_by_id[prof.id] = prof
+                        seen_emails.add(prof.email.strip().lower())
             except Exception as e:
                 print(f"[AuthService] list_helpers supabase error: {e}")
 
         for _, rec in self._mock_users.items():
             prof = rec.get("profile")
-            if prof and prof.role == UserRole.HELPER and prof.id not in helpers_by_id:
-                helpers_by_id[prof.id] = prof
+            if prof and prof.role == UserRole.HELPER:
+                email_key = prof.email.strip().lower()
+                if prof.id not in helpers_by_id and email_key not in seen_emails:
+                    helpers_by_id[prof.id] = prof
+                    seen_emails.add(email_key)
 
-        return sorted(helpers_by_id.values(), key=lambda h: h.created_at, reverse=True)
+        return sorted(
+            helpers_by_id.values(),
+            key=lambda h: self._sort_dt_utc(h.created_at),
+            reverse=True,
+        )
+
+    def sync_profile_role_columns(self, prof: UserProfile) -> None:
+        """Best-effort sync of authoritative role/helper_status into public.profiles when schema columns exist."""
+        client = self._db_client()
+        if not (db_manager.is_connected and client):
+            return
+        try:
+            client.table("profiles").update({
+                "role": prof.role.value,
+                "helper_status": prof.helper_status.value,
+                "is_active": prof.is_active,
+                "helper_organization": prof.helper_organization,
+                "helper_specialization": prof.helper_specialization,
+                "helper_bio": prof.helper_bio,
+                "approved_at": prof.approved_at.isoformat() if prof.approved_at else None,
+                "approved_by": prof.approved_by,
+                "updated_at": prof.updated_at.isoformat() if hasattr(prof.updated_at, "isoformat") else datetime.now(timezone.utc).isoformat(),
+            }).eq("id", prof.id).execute()
+        except Exception as e:
+            if "PGRST204" not in str(e):
+                print(f"[AuthService] Supabase profiles role sync warning: {e}")
 
     def update_helper_status(
         self,
@@ -759,14 +843,20 @@ class AuthService:
         new_status: HelperStatus,
         admin_id: str,
     ) -> UserProfile:
-        """Admin-only: approve, reject, or deactivate a Helper account."""
+        """Admin-only: approve, reject, activate, or deactivate a Helper account."""
         prof = self.get_user_by_id(helper_id)
         if not prof:
             raise ValueError("Helper account not found.")
         if prof.role != UserRole.HELPER:
             raise ValueError("Target user is not a Helper account.")
 
-        now = datetime.now()
+        if prof.helper_status == new_status:
+            if new_status == HelperStatus.APPROVED and prof.is_active:
+                raise HelperStatusConflictError("Helper account is already approved and active.")
+            if new_status != HelperStatus.APPROVED:
+                raise HelperStatusConflictError(f"Helper account is already {new_status.value}.")
+
+        now = datetime.now(timezone.utc)
         prof.helper_status = new_status
         prof.is_active = new_status not in (HelperStatus.DEACTIVATED, HelperStatus.REJECTED)
         if new_status == HelperStatus.APPROVED:
@@ -774,19 +864,10 @@ class AuthService:
             prof.approved_by = admin_id
         prof.updated_at = now
 
-        client = self._db_client()
-        if db_manager.is_connected and client:
-            try:
-                client.table("profiles").update({
-                    "helper_status": prof.helper_status.value,
-                    "is_active": prof.is_active,
-                    "approved_at": prof.approved_at.isoformat() if prof.approved_at else None,
-                    "approved_by": prof.approved_by,
-                    "updated_at": prof.updated_at.isoformat(),
-                }).eq("id", prof.id).execute()
-            except Exception:
-                pass
-            self._sync_supabase_app_metadata(prof.id, prof)
+        if db_manager.is_connected and self._db_client():
+            self.sync_profile_role_columns(prof)
+            # Must persist authoritative status to Supabase Auth app_metadata
+            self._sync_supabase_app_metadata(prof.id, prof, raise_on_error=True)
 
         if prof.email in self._mock_users:
             self._mock_users[prof.email]["profile"] = prof

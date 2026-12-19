@@ -13,7 +13,9 @@ from app.core.exceptions import (
     validation_exception_handler
 )
 from app.api.router import api_router
+from app.db.migration_status import get_migration_status
 from app.services.case_tracking_service import case_tracking_service
+from scripts.migrate_supabase import cmd_apply
 
 
 async def _reminder_scheduler_loop():
@@ -28,6 +30,23 @@ async def _reminder_scheduler_loop():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    mig_status = get_migration_status(force_refresh=True)
+    if mig_status["status"] == "up_to_date":
+        print("[Migrations] Supabase schema is up to date.")
+    else:
+        print(
+            f"[Migrations] Status={mig_status['status']} "
+            f"pending={mig_status['pending_migrations']} "
+            f"missing_tables={mig_status['missing_tables']} "
+            f"missing_rpcs={mig_status['missing_rpcs']}"
+        )
+        if settings.AUTO_APPLY_MIGRATIONS and mig_status["status"] == "pending":
+            rc = cmd_apply(dry_run=False, as_json=False)
+            if rc != 0:
+                raise RuntimeError(
+                    "AUTO_APPLY_MIGRATIONS=true failed; refusing to start with unapplied/failed migrations."
+                )
+
     task = asyncio.create_task(_reminder_scheduler_loop())
     try:
         yield

@@ -56,7 +56,7 @@ class AssistanceService:
         if "PGRST205" in msg or "PGRST202" in msg or "schema cache" in msg.lower():
             return SupabaseStorageError(
                 f"Supabase schema migration incomplete ({context}): {msg}. "
-                "Execute docs/SUPABASE_SCHEMA.sql in the Supabase SQL Editor."
+                "Run `python scripts/migrate_supabase.py apply` in backend/ to apply pending supabase/migrations/."
             )
         if "ConnectError" in msg or "getaddrinfo" in msg or "ConnectionError" in msg:
             return SupabaseStorageError(f"Unable to reach Supabase PostgreSQL ({context}): {msg}")
@@ -376,10 +376,16 @@ class AssistanceService:
             1 for r in reqs
             if r.assigned_helper_id == helper.id and r.status == AssistanceStatus.COMPLETED
         )
+        total_proposals = sum(
+            sum(1 for p in r.proposals if p.helper_id == helper.id)
+            for r in reqs
+            if r.assigned_helper_id == helper.id
+        )
         return {
             "pending_requests": pending,
             "accepted_requests": accepted,
             "completed_cases": completed,
+            "total_proposals": total_proposals,
             "total_visible": len(reqs),
         }
 
@@ -394,6 +400,22 @@ class AssistanceService:
         detail.authorised_case = self._build_authorised_case_view(detail.case_id, detail.victim_id)
         return detail
 
+    def get_helper_evidence_file(self, request_id: str, evidence_id: str, helper: UserProfile) -> tuple[bytes, str]:
+        """Streams an evidence file ONLY if the helper is authorised on this request."""
+        from app.services.storage_service import storage_service
+
+        detail = self.get_helper_request_detail(request_id, helper)
+        case_detail = dashboard_service.get_case_detail(detail.case_id, detail.victim_id)
+        if not case_detail:
+            raise ValueError("Authorised case not found.")
+        target = next((ev for ev in (case_detail.evidence_items or []) if ev.id == evidence_id), None)
+        if not target:
+            raise ValueError("Evidence item not found on this case.")
+        content = storage_service.get_file_content(target.storage_path)
+        if not content:
+            raise ValueError("Evidence file content is unavailable.")
+        return content, (target.content_type or "application/octet-stream")
+
     def accept_request(
         self, request_id: str, helper: UserProfile, proposal_id: Optional[str] = None
     ) -> AssistanceRequestDetail:
@@ -402,6 +424,8 @@ class AssistanceService:
         with row-level locking (`FOR UPDATE`). Prevents concurrent duplicate assignments.
         """
         client = self._require_client()
+        # Keep public.profiles role/helper_status in sync before SQL RPC check
+        auth_service.sync_profile_role_columns(helper)
         try:
             rpc_res = client.rpc(
                 "accept_assistance_request",
@@ -424,10 +448,22 @@ class AssistanceService:
         if not rpc_res.data:
             raise ConflictError("Request already accepted by another helper.")
 
+        now_iso = datetime.now(timezone.utc).isoformat()
         try:
-            client.table("assistance_requests").update(
-                {"progress_summary": f"Accepted by {helper.full_name}. Initial case review started."}
-            ).eq("id", request_id).eq("assigned_helper_id", helper.id).execute()
+            row = self._fetch_single_request_row(client, request_id)
+            notes = list(row.get("support_notes") or [])
+            notes.append({
+                "id": f"note_{uuid.uuid4().hex[:8]}",
+                "author_id": helper.id,
+                "author_name": helper.full_name,
+                "note_text": f"Assistance request accepted by {helper.full_name}. Initial case review started.",
+                "created_at": now_iso,
+            })
+            client.table("assistance_requests").update({
+                "progress_summary": f"Accepted by {helper.full_name}. Initial case review started.",
+                "support_notes": notes,
+                "updated_at": now_iso,
+            }).eq("id", request_id).eq("assigned_helper_id", helper.id).execute()
         except Exception:
             pass
 
@@ -436,12 +472,28 @@ class AssistanceService:
     def reject_request(self, request_id: str, helper: UserProfile, reason: str = "") -> AssistanceRequestDetail:
         client = self._require_client()
         row = self._fetch_single_request_row(client, request_id)
-        if row.get("status") != AssistanceStatus.PENDING.value and str(row.get("assigned_helper_id") or "") != helper.id:
-            raise ForbiddenAssistanceError("You are not authorised to reject this request.")
+        current_status = row.get("status")
+        assigned_id = str(row.get("assigned_helper_id") or "")
+
+        if current_status != AssistanceStatus.PENDING.value:
+            if assigned_id and assigned_id != helper.id:
+                raise ForbiddenAssistanceError("You are not authorised to reject a request assigned to another helper.")
+            raise ConflictError(f"Cannot decline request in {current_status} status.")
 
         rejected_ids = [str(x) for x in (row.get("rejected_by_helper_ids") or [])]
         if helper.id not in rejected_ids:
             rejected_ids.append(helper.id)
+
+        now_iso = datetime.now(timezone.utc).isoformat()
+        summary = reason.strip() or f"Declined by {helper.full_name}."
+        notes = list(row.get("support_notes") or [])
+        notes.append({
+            "id": f"note_{uuid.uuid4().hex[:8]}",
+            "author_id": helper.id,
+            "author_name": helper.full_name,
+            "note_text": f"Request declined by {helper.full_name}." + (f" Reason: {reason.strip()}" if reason.strip() else ""),
+            "created_at": now_iso,
+        })
 
         try:
             upd = (
@@ -449,13 +501,19 @@ class AssistanceService:
                 .update({
                     "status": AssistanceStatus.REJECTED.value,
                     "rejected_by_helper_ids": rejected_ids,
-                    "progress_summary": reason.strip() or f"Declined by {helper.full_name}.",
-                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                    "progress_summary": summary,
+                    "support_notes": notes,
+                    "updated_at": now_iso,
                 })
                 .eq("id", request_id)
+                .eq("status", AssistanceStatus.PENDING.value)
                 .execute()
             )
-            return self._hydrate_requests(client, upd.data or [row])[0]
+            if not upd.data:
+                raise ConflictError("Request status changed before decline could be saved.")
+            return self._hydrate_requests(client, upd.data)[0]
+        except ConflictError:
+            raise
         except Exception as exc:
             raise self._wrap_db_error(exc, "reject assistance request")
 
@@ -480,6 +538,14 @@ class AssistanceService:
             "created_at": now_iso,
             "updated_at": now_iso,
         }
+        notes = list(row.get("support_notes") or [])
+        notes.append({
+            "id": f"note_{uuid.uuid4().hex[:8]}",
+            "author_id": helper.id,
+            "author_name": helper.full_name,
+            "note_text": f"Action proposal submitted ({payload.estimated_timeline.strip()}).",
+            "created_at": now_iso,
+        })
         try:
             client.table("assistance_proposals").insert(prop_row).execute()
             new_status = (
@@ -490,6 +556,7 @@ class AssistanceService:
             client.table("assistance_requests").update({
                 "status": new_status,
                 "progress_summary": f"Action proposal submitted by {helper.full_name}.",
+                "support_notes": notes,
                 "updated_at": now_iso,
             }).eq("id", request_id).execute()
         except Exception as exc:
@@ -593,6 +660,136 @@ class AssistanceService:
             "approved_helpers": sum(1 for h in helpers if h.helper_status.value == "APPROVED"),
             "pending_helpers": sum(1 for h in helpers if h.helper_status.value == "PENDING"),
         }
+
+    def get_notifications(self, user: UserProfile) -> List[Dict[str, Any]]:
+        """Builds real database-backed assistance notifications for Victims or Approved Helpers."""
+        notifications: List[Dict[str, Any]] = []
+
+        if user.role == UserRole.HELPER:
+            reqs = self.list_helper_requests(user)
+            for req in reqs:
+                if req.status == AssistanceStatus.PENDING:
+                    notifications.append({
+                        "id": f"notif_pending_{req.id}",
+                        "request_id": req.id,
+                        "case_id": req.case_id,
+                        "case_number": req.case_number,
+                        "type": "INCOMING_REQUEST",
+                        "severity": "HIGH" if req.urgency_level in ("HIGH", "CRITICAL") else "INFO",
+                        "title": f"Incoming Request: {req.case_number}",
+                        "message": f"{req.victim_name} requested {req.urgency_level} urgency assistance ({req.case_title}).",
+                        "created_at": req.created_at.isoformat(),
+                    })
+                elif req.assigned_helper_id == user.id and req.accepted_at:
+                    notifications.append({
+                        "id": f"notif_assigned_{req.id}",
+                        "request_id": req.id,
+                        "case_id": req.case_id,
+                        "case_number": req.case_number,
+                        "type": "CASE_ASSIGNED",
+                        "severity": "INFO",
+                        "title": f"Assigned Case: {req.case_number}",
+                        "message": f"Status: {req.status.value}. {req.progress_summary or 'Active assistance case.'}",
+                        "created_at": (req.completed_at or req.accepted_at).isoformat(),
+                    })
+
+                for m in req.messages:
+                    if m.sender_role == "VICTIM":
+                        notifications.append({
+                            "id": f"notif_msg_{m.id}",
+                            "request_id": req.id,
+                            "case_id": req.case_id,
+                            "case_number": req.case_number,
+                            "type": "VICTIM_MESSAGE",
+                            "severity": "HIGH",
+                            "title": f"Victim Reply on {req.case_number}",
+                            "message": f"{m.sender_name}: {m.message_text}",
+                            "created_at": m.created_at.isoformat(),
+                        })
+
+        elif user.role == UserRole.VICTIM:
+            reqs = self.list_victim_requests(user.id)
+            for req in reqs:
+                if req.status == AssistanceStatus.REJECTED:
+                    notifications.append({
+                        "id": f"notif_rej_{req.id}",
+                        "request_id": req.id,
+                        "case_id": req.case_id,
+                        "case_number": req.case_number,
+                        "type": "REQUEST_REJECTED",
+                        "severity": "WARNING",
+                        "title": f"Assistance Declined ({req.case_number})",
+                        "message": req.progress_summary or "Your assistance request was declined.",
+                        "created_at": req.updated_at.isoformat(),
+                    })
+                elif req.accepted_at and req.assigned_helper:
+                    notifications.append({
+                        "id": f"notif_acc_{req.id}",
+                        "request_id": req.id,
+                        "case_id": req.case_id,
+                        "case_number": req.case_number,
+                        "type": "REQUEST_ACCEPTED",
+                        "severity": "SUCCESS",
+                        "title": f"Helper Assigned ({req.case_number})",
+                        "message": f"{req.assigned_helper.full_name} accepted your assistance request.",
+                        "created_at": req.accepted_at.isoformat(),
+                    })
+
+                for p in req.proposals:
+                    notifications.append({
+                        "id": f"notif_prop_{p.id}",
+                        "request_id": req.id,
+                        "case_id": req.case_id,
+                        "case_number": req.case_number,
+                        "type": "PROPOSAL_SUBMITTED",
+                        "severity": "INFO",
+                        "title": f"Action Proposal Ready ({req.case_number})",
+                        "message": f"{p.helper_name} submitted an action plan ({p.estimated_timeline}).",
+                        "created_at": p.created_at.isoformat(),
+                    })
+
+                for n in req.support_notes:
+                    notifications.append({
+                        "id": f"notif_note_{n.id}",
+                        "request_id": req.id,
+                        "case_id": req.case_id,
+                        "case_number": req.case_number,
+                        "type": "PROGRESS_UPDATE",
+                        "severity": "INFO",
+                        "title": f"Progress Update ({req.case_number})",
+                        "message": f"{n.author_name}: {n.note_text}",
+                        "created_at": n.created_at if isinstance(n.created_at, str) else n.created_at.isoformat(),
+                    })
+
+                if req.status == AssistanceStatus.COMPLETED and req.completed_at:
+                    notifications.append({
+                        "id": f"notif_done_{req.id}",
+                        "request_id": req.id,
+                        "case_id": req.case_id,
+                        "case_number": req.case_number,
+                        "type": "CASE_COMPLETED",
+                        "severity": "SUCCESS",
+                        "title": f"Assistance Completed ({req.case_number})",
+                        "message": req.progress_summary or "Helper marked this assistance request as completed.",
+                        "created_at": req.completed_at.isoformat(),
+                    })
+
+                for m in req.messages:
+                    if m.sender_role == "HELPER":
+                        notifications.append({
+                            "id": f"notif_msg_{m.id}",
+                            "request_id": req.id,
+                            "case_id": req.case_id,
+                            "case_number": req.case_number,
+                            "type": "HELPER_MESSAGE",
+                            "severity": "HIGH",
+                            "title": f"Message from {m.sender_name} ({req.case_number})",
+                            "message": m.message_text,
+                            "created_at": m.created_at.isoformat(),
+                        })
+
+        notifications.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
+        return notifications
 
 
 assistance_service = AssistanceService()

@@ -106,6 +106,7 @@ class R3Service:
                 )
                 for r in rows:
                     cid = str(r.get("id"))
+                    local_case = dashboard_service._cases.get(cid)
                     by_id[cid] = {
                         "id": cid,
                         "case_number": r.get("case_number") or cid,
@@ -118,7 +119,7 @@ class R3Service:
                         "amount_lost": float(r.get("amount_lost") or 0.0),
                         "beneficiary_upi_id": (r.get("beneficiary_upi_id") or "").strip() or None,
                         "beneficiary_bank": r.get("beneficiary_bank"),
-                        "app_used": r.get("app_used"),
+                        "app_used": r.get("app_used") or (getattr(local_case, "app_used", None) if local_case else None),
                         "status": r.get("status") or "REVIEW_PENDING",
                         "is_sample_data": bool(r.get("is_sample_data", False))
                         or str(r.get("case_number") or "").startswith("GH-R3-"),
@@ -541,33 +542,118 @@ class R3Service:
     # ------------------------------------------------------------------
     # R3.4: Real Database Analytics & 30-Case Sample Seeder
     # ------------------------------------------------------------------
-    def get_admin_analytics(self, assistance_stats: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    @staticmethod
+    def _parse_case_dt(case: Dict[str, Any]) -> datetime:
+        raw_dt = str(case.get("incident_date") or case.get("created_at") or "")
+        if raw_dt:
+            try:
+                dt = datetime.fromisoformat(raw_dt.replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                return dt.astimezone(timezone.utc)
+            except Exception:
+                pass
+        return datetime.now(timezone.utc)
+
+    @staticmethod
+    def _resolve_upi_app(case: Dict[str, Any]) -> str:
+        explicit = (case.get("app_used") or "").strip()
+        if explicit:
+            return explicit
+        text = f"{case.get('title', '')} {case.get('fraud_description', '')}".lower()
+        if "phonepe" in text:
+            return "PhonePe"
+        if "google pay" in text or "gpay" in text:
+            return "Google Pay"
+        if "paytm" in text:
+            return "Paytm"
+        if "bhim" in text:
+            return "BHIM"
+        if "amazon pay" in text:
+            return "Amazon Pay"
+        if "whatsapp" in text and "pay" in text:
+            return "WhatsApp Pay"
+        return "Unspecified"
+
+    def get_admin_analytics(
+        self,
+        assistance_stats: Optional[Dict[str, Any]] = None,
+        range_days: Optional[int] = None,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        dataset: str = "all",
+    ) -> Dict[str, Any]:
         insights = self.analyze_patterns_and_alerts(persist=True)
         cases = self._load_all_cases()
 
         total_cases = len(cases)
         total_amount = round(sum(float(c.get("amount_lost") or 0.0) for c in cases), 2)
         sample_count = sum(1 for c in cases if c.get("is_sample_data"))
+        real_count = total_cases - sample_count
 
-        # Daily cases & fraud amount
+        now_utc = datetime.now(timezone.utc)
+        today_str = now_utc.strftime("%Y-%m-%d")
+        new_cases_today = 0
+        fraud_amount_today = 0.0
+        for c in cases:
+            dt = self._parse_case_dt(c)
+            if dt.strftime("%Y-%m-%d") == today_str:
+                new_cases_today += 1
+                fraud_amount_today = round(fraud_amount_today + float(c.get("amount_lost") or 0.0), 2)
+
+        # Apply dataset & date filters for charts
+        ds = (dataset or "all").strip().lower()
+        filtered_cases: List[Dict[str, Any]] = []
+        start_bound: Optional[datetime] = None
+        end_bound: Optional[datetime] = None
+
+        if range_days is not None and range_days > 0:
+            start_bound = (now_utc - timedelta(days=range_days - 1)).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
+        if start_date:
+            try:
+                start_bound = datetime.fromisoformat(start_date.strip()).replace(
+                    hour=0, minute=0, second=0, microsecond=0, tzinfo=timezone.utc
+                )
+            except Exception:
+                pass
+        if end_date:
+            try:
+                end_bound = datetime.fromisoformat(end_date.strip()).replace(
+                    hour=23, minute=59, second=59, microsecond=999999, tzinfo=timezone.utc
+                )
+            except Exception:
+                pass
+
+        for c in cases:
+            is_sample = bool(c.get("is_sample_data"))
+            if ds == "real" and is_sample:
+                continue
+            if ds == "sample" and not is_sample:
+                continue
+            dt = self._parse_case_dt(c)
+            if start_bound and dt < start_bound:
+                continue
+            if end_bound and dt > end_bound:
+                continue
+            filtered_cases.append(c)
+
+        filtered_amount = round(sum(float(c.get("amount_lost") or 0.0) for c in filtered_cases), 2)
+
+        # Daily, weekly, monthly, category, UPI app, and top payee UPI aggregations
         daily_map: Dict[str, Dict[str, Any]] = defaultdict(lambda: {"date": "", "cases": 0, "amount": 0.0})
         weekly_map: Dict[str, Dict[str, Any]] = defaultdict(lambda: {"week": "", "cases": 0, "amount": 0.0})
+        monthly_map: Dict[str, Dict[str, Any]] = defaultdict(lambda: {"month": "", "cases": 0, "amount": 0.0})
         category_map: Dict[str, Dict[str, Any]] = defaultdict(lambda: {"category": "", "cases": 0, "amount": 0.0})
+        app_map: Dict[str, Dict[str, Any]] = defaultdict(lambda: {"app_name": "", "cases": 0, "amount": 0.0})
         upi_map: Dict[str, Dict[str, Any]] = defaultdict(
             lambda: {"upi_id": "", "report_count": 0, "total_amount": 0.0, "case_numbers": []}
         )
 
-        for c in cases:
+        for c in filtered_cases:
             amt = float(c.get("amount_lost") or 0.0)
-            raw_dt = str(c.get("incident_date") or c.get("created_at") or "")
-            dt = None
-            if raw_dt:
-                try:
-                    dt = datetime.fromisoformat(raw_dt.replace("Z", "+00:00"))
-                except Exception:
-                    dt = None
-            if dt is None:
-                dt = datetime.now(timezone.utc)
+            dt = self._parse_case_dt(c)
 
             day_key = dt.strftime("%Y-%m-%d")
             daily_map[day_key]["date"] = day_key
@@ -580,10 +666,20 @@ class R3Service:
             weekly_map[wk_key]["cases"] += 1
             weekly_map[wk_key]["amount"] = round(weekly_map[wk_key]["amount"] + amt, 2)
 
+            mo_key = dt.strftime("%Y-%m")
+            monthly_map[mo_key]["month"] = mo_key
+            monthly_map[mo_key]["cases"] += 1
+            monthly_map[mo_key]["amount"] = round(monthly_map[mo_key]["amount"] + amt, 2)
+
             cat = c.get("fraud_category") or "OTHER"
             category_map[cat]["category"] = cat
             category_map[cat]["cases"] += 1
             category_map[cat]["amount"] = round(category_map[cat]["amount"] + amt, 2)
+
+            app_name = self._resolve_upi_app(c)
+            app_map[app_name]["app_name"] = app_name
+            app_map[app_name]["cases"] += 1
+            app_map[app_name]["amount"] = round(app_map[app_name]["amount"] + amt, 2)
 
             upi = (c.get("beneficiary_upi_id") or "").strip().lower()
             if upi:
@@ -594,16 +690,14 @@ class R3Service:
 
         daily_trends = sorted(daily_map.values(), key=lambda x: x["date"])
         weekly_trends = sorted(weekly_map.values(), key=lambda x: x["week"])
+        monthly_trends = sorted(monthly_map.values(), key=lambda x: x["month"])
         top_upis = sorted(
             [u for u in upi_map.values() if u["report_count"] >= 1],
             key=lambda x: (x["report_count"], x["total_amount"]),
             reverse=True,
         )[:10]
         categories = sorted(category_map.values(), key=lambda x: x["cases"], reverse=True)
-
-        today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        new_cases_today = daily_map.get(today_str, {}).get("cases", 0)
-        fraud_amount_today = daily_map.get(today_str, {}).get("amount", 0.0)
+        upi_apps = sorted(app_map.values(), key=lambda x: x["cases"], reverse=True)
 
         return {
             "total_cases": total_cases,
@@ -611,11 +705,22 @@ class R3Service:
             "new_cases_today": new_cases_today,
             "fraud_amount_today": fraud_amount_today,
             "sample_case_count": sample_count,
+            "real_case_count": real_count,
             "has_sample_data": sample_count > 0,
+            "filtered_cases": len(filtered_cases),
+            "filtered_amount": filtered_amount,
+            "applied_filters": {
+                "dataset": ds,
+                "range_days": range_days,
+                "start_date": start_date,
+                "end_date": end_date,
+            },
             "daily_trends": daily_trends,
             "weekly_trends": weekly_trends,
+            "monthly_trends": monthly_trends,
             "top_reported_upis": top_upis,
             "category_breakdown": categories,
+            "upi_app_breakdown": upi_apps,
             "clusters": [c.model_dump() for c in insights.clusters],
             "unclustered_count": insights.unclustered_count,
             "newly_detected_patterns": [c.model_dump() for c in insights.newly_detected_patterns],
@@ -759,9 +864,12 @@ class R3Service:
         if not (db_manager.is_connected and db_manager.admin_client):
             dashboard_service._save_to_disk()
 
+        already_seeded_count = sum(1 for spec in sample_specs if spec[0] in existing_numbers)
         insights = self.analyze_patterns_and_alerts(persist=True)
         return {
             "seeded_new_cases": created_count,
+            "already_seeded_count": already_seeded_count,
+            "duplicate_prevented": created_count == 0,
             "total_cases_analyzed": insights.total_cases_analyzed,
             "clusters_detected": len(insights.clusters),
             "unclustered_cases": insights.unclustered_count,

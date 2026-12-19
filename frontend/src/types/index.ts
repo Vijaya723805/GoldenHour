@@ -1042,9 +1042,19 @@ export interface AdminAnalyticsResponse {
   new_cases_today: number;
   fraud_amount_today: number;
   sample_case_count: number;
+  real_case_count: number;
   has_sample_data: boolean;
+  filtered_cases: number;
+  filtered_amount: number;
+  applied_filters?: {
+    dataset?: string;
+    range_days?: number | null;
+    start_date?: string | null;
+    end_date?: string | null;
+  };
   daily_trends: Array<{ date: string; cases: number; amount: number }>;
   weekly_trends: Array<{ week: string; cases: number; amount: number }>;
+  monthly_trends: Array<{ month: string; cases: number; amount: number }>;
   top_reported_upis: Array<{
     upi_id: string;
     report_count: number;
@@ -1052,6 +1062,7 @@ export interface AdminAnalyticsResponse {
     case_numbers: string[];
   }>;
   category_breakdown: Array<{ category: string; cases: number; amount: number }>;
+  upi_app_breakdown: Array<{ app_name: string; cases: number; amount: number }>;
   clusters: PatternCluster[];
   unclustered_count: number;
   newly_detected_patterns: PatternCluster[];
@@ -1067,7 +1078,89 @@ export interface AdminAnalyticsResponse {
     total_helpers: number;
     approved_helpers: number;
     pending_helpers: number;
+    rejected_helpers?: number;
+    deactivated_helpers?: number;
+    assistance_schema_ready?: boolean;
+    schema_notice?: string | null;
   };
+}
+
+export interface AdminCaseDetail {
+  id: string;
+  case_number: string;
+  title: string;
+  fraud_category: string;
+  fraud_description: string;
+  incident_date?: string | null;
+  incident_timestamp_utc?: string | null;
+  transaction_id_utr?: string | null;
+  amount_lost: number;
+  beneficiary_upi_id?: string | null;
+  beneficiary_bank?: string | null;
+  beneficiary_name?: string | null;
+  sender_upi_id_masked?: string | null;
+  upi_app: string;
+  status: string;
+  golden_hour_active: boolean;
+  is_sample_data: boolean;
+  created_at: string;
+  updated_at: string;
+  victim_summary: {
+    victim_id: string;
+    full_name: string;
+    email_masked?: string | null;
+    phone_masked?: string | null;
+    bank_name?: string | null;
+  };
+  evidence_items: Array<{
+    id: string;
+    file_name: string;
+    category: string;
+    description?: string | null;
+    content_type?: string | null;
+    file_size_bytes: number;
+    storage_location?: string | null;
+    created_at?: string | null;
+    has_preview: boolean;
+  }>;
+  available_reports: Array<{
+    doc_type: string;
+    label: string;
+  }>;
+}
+
+export interface AdminHelperActivity {
+  helper_id: string;
+  assigned_total: number;
+  active_count: number;
+  completed_count: number;
+  rejected_count: number;
+  proposals_submitted: number;
+  recent_history: Array<{
+    request_id: string;
+    case_number: string;
+    case_title: string;
+    status: string;
+    updated_at: string;
+  }>;
+}
+
+export interface AdminHelperActivityResponse {
+  assistance_schema_ready: boolean;
+  schema_notice?: string | null;
+  by_helper: Record<string, AdminHelperActivity>;
+}
+
+export interface AssistanceNotificationItem {
+  id: string;
+  request_id: string;
+  case_id: string;
+  case_number: string;
+  type: string;
+  severity: "INFO" | "HIGH" | "SUCCESS" | "WARNING";
+  title: string;
+  message: string;
+  created_at: string;
 }
 
 

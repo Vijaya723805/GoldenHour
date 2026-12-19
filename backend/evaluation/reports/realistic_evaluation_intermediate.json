@@ -1,0 +1,4242 @@
+{
+  "updated_at": "2026-12-19T15:45:03.837508Z",
+  "completed": 40,
+  "total": 80,
+  "remaining": 40,
+  "failed_count": 0,
+  "failed_samples": [],
+  "per_sample_results": [
+    {
+      "id": "ch_pp_01",
+      "app": "PhonePe",
+      "layout": "standard_receipt",
+      "quality_profile": "clean_hd",
+      "resolution": "1080x1920",
+      "font": "SegoeUI",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_01.png",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 91.67,
+      "ocr_char_similarity_pct": 97.22,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": false,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "PHISHING_PAYMENT_LINK"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 0.75
+      },
+      "processing_ms": 3306.2,
+      "fields": {
+        "transaction_amount": {
+          "expected": 1450.0,
+          "extracted": 1450.0,
+          "status": "CORRECT",
+          "confidence": 0.94,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "04 Nov 2026",
+          "extracted": "04 Nov 2026",
+          "status": "CORRECT",
+          "confidence": 0.93,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "09:14 PM",
+          "extracted": "09:14 PM",
+          "status": "CORRECT",
+          "confidence": 0.76,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "powerbill.desk1@ybl",
+          "extracted": "powerbill.desk1@ybl",
+          "status": "CORRECT",
+          "confidence": 0.93,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "410000791913",
+          "extracted": "410000791913",
+          "status": "CORRECT",
+          "confidence": 0.95,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Ananya Deshmukh",
+            "upi_id": "ananya.d@ibl",
+            "bank": "Axis Bank XX4192"
+          },
+          "extracted": {
+            "name": "Ananya Deshmukh",
+            "upi_id": "ananya.d@ibl",
+            "bank": "Axis Bank XX4192"
+          },
+          "status": "CORRECT",
+          "confidence": 0.91,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "State Power Discom",
+            "upi_id": "powerbill.desk1@ybl",
+            "bank": "YES BANK"
+          },
+          "extracted": {
+            "name": "State Power Discom",
+            "upi_id": "powerbill.desk1@ybl",
+            "bank": "YES BANK"
+          },
+          "status": "CORRECT",
+          "confidence": 0.91,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_pp_02",
+      "app": "PhonePe",
+      "layout": "compact_card",
+      "quality_profile": "clean_standard",
+      "resolution": "720x1280",
+      "font": "Arial",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_02.png",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 91.67,
+      "ocr_char_similarity_pct": 97.22,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": false,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "FAKE_QR_SCAM"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 1.0
+      },
+      "processing_ms": 2923.4,
+      "fields": {
+        "transaction_amount": {
+          "expected": 7500.0,
+          "extracted": 7500.0,
+          "status": "CORRECT",
+          "confidence": 0.94,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "12 Dec 2026",
+          "extracted": "12 Dec 2026",
+          "status": "CORRECT",
+          "confidence": 0.93,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "11:20 AM",
+          "extracted": "11:20 AM",
+          "status": "CORRECT",
+          "confidence": 0.92,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "olxpay.receive2@ibl",
+          "extracted": "olxpay.receive2@ibl",
+          "status": "CORRECT",
+          "confidence": 0.93,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "410001583826",
+          "extracted": "410001583826",
+          "status": "CORRECT",
+          "confidence": 0.95,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Rohan Mehta",
+            "upi_id": "rohan.m@axl",
+            "bank": "HDFC Bank XX8821"
+          },
+          "extracted": {
+            "name": "Rohan Mehta",
+            "upi_id": "rohan.m@axl",
+            "bank": "HDFC Bank XX8821"
+          },
+          "status": "CORRECT",
+          "confidence": 0.91,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "OLX Buyer Support",
+            "upi_id": "olxpay.receive2@ibl",
+            "bank": "ICICI Bank"
+          },
+          "extracted": {
+            "name": "OLX Buyer Support",
+            "upi_id": "olxpay.receive2@ibl",
+            "bank": "ICICI Bank"
+          },
+          "status": "CORRECT",
+          "confidence": 0.91,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_pp_03",
+      "app": "PhonePe",
+      "layout": "history_detail",
+      "quality_profile": "whatsapp_compressed",
+      "resolution": "720x1080",
+      "font": "Calibri",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_03.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 83.33,
+      "ocr_char_similarity_pct": 94.84,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "COLLECT_REQUEST",
+        "predicted_category": "UPI_COLLECT_REQUEST_FRAUD"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 1.0
+      },
+      "processing_ms": 2693.5,
+      "fields": {
+        "transaction_amount": {
+          "expected": 24500.0,
+          "extracted": 24500.0,
+          "status": "CORRECT",
+          "confidence": 0.878,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "14/12/2026",
+          "extracted": "14/12/2026",
+          "status": "CORRECT",
+          "confidence": 0.682,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "transaction_time": {
+          "expected": "03:05 PM",
+          "extracted": "03:05PM",
+          "status": "CORRECT",
+          "confidence": 0.859,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "reward.collect3@axl",
+          "extracted": "reward.collect3@axl",
+          "status": "CORRECT",
+          "confidence": 0.869,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "410002375739",
+          "extracted": "410002375739",
+          "status": "CORRECT",
+          "confidence": 0.887,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Suresh Kulkarni",
+            "upi_id": "suresh.k@ybl",
+            "bank": "SBI XX1904"
+          },
+          "extracted": {
+            "name": "Suresh Kulkarni",
+            "upi_id": "suresh.k@ybl",
+            "bank": "SBIX XX1904"
+          },
+          "status": "CORRECT",
+          "confidence": 0.85,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Cashback Credit Hub",
+            "upi_id": "reward.collect3@axl",
+            "bank": "Axis Bank"
+          },
+          "extracted": {
+            "name": "Cashback Credit Hub",
+            "upi_id": "reward.collect3@axl",
+            "bank": "Axis Bank"
+          },
+          "status": "CORRECT",
+          "confidence": 0.85,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_pp_04",
+      "app": "PhonePe",
+      "layout": "scam_overlay",
+      "quality_profile": "low_res_compressed",
+      "resolution": "540x960",
+      "font": "Tahoma",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_04.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 66.67,
+      "ocr_char_similarity_pct": 89.73,
+      "correct_fields": 5,
+      "total_fields": 7,
+      "field_accuracy_pct": 71.43,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": false,
+        "predicted_app": "PhonePe",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "UNAUTHORIZED_UPI_DEBIT"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.35
+      },
+      "processing_ms": 2934.2,
+      "fields": {
+        "transaction_amount": {
+          "expected": 9999.0,
+          "extracted": 9999.0,
+          "status": "CORRECT",
+          "confidence": 0.797,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "19 Nov 2026",
+          "extracted": "19 Nov 2026",
+          "status": "CORRECT",
+          "confidence": 0.789,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "08:42 PM",
+          "extracted": "08:42PM",
+          "status": "CORRECT",
+          "confidence": 0.78,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "helpdesk.verify4@ybl",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "transaction_id": {
+          "expected": "410003167652",
+          "extracted": "410003167652",
+          "status": "CORRECT",
+          "confidence": 0.806,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Deepa Nair",
+            "upi_id": "deepa.n@ibl",
+            "bank": "ICICI Bank XX3310"
+          },
+          "extracted": {
+            "name": "Deepa Nair",
+            "upi_id": null,
+            "bank": "ICICI Bank XX3310"
+          },
+          "status": "CORRECT",
+          "confidence": 0.772,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Bank Tech Support",
+            "upi_id": "helpdesk.verify4@ybl",
+            "bank": "SBI"
+          },
+          "extracted": {
+            "name": "Bank Tech Support",
+            "upi_id": null,
+            "bank": null
+          },
+          "status": "INCORRECT",
+          "confidence": 0.492,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        }
+      }
+    },
+    {
+      "id": "ch_pp_05",
+      "app": "PhonePe",
+      "layout": "partial_cropped",
+      "quality_profile": "motion_blur",
+      "resolution": "450x800",
+      "font": "Verdana",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_05.png",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 75.0,
+      "ocr_char_similarity_pct": 89.89,
+      "correct_fields": 4,
+      "total_fields": 7,
+      "field_accuracy_pct": 57.14,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "IMPERSONATION_SCAM"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.35
+      },
+      "processing_ms": 2285.1,
+      "fields": {
+        "transaction_amount": {
+          "expected": 1450.0,
+          "extracted": 1450.0,
+          "status": "CORRECT",
+          "confidence": 0.833,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "03 Dec 2026",
+          "extracted": "03 Dec 2026",
+          "status": "CORRECT",
+          "confidence": 0.825,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "10:15 AM",
+          "extracted": "10:15AM",
+          "status": "CORRECT",
+          "confidence": 0.816,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "kycupdate.cell5@ibl",
+          "extracted": "kycupdate.cell5@bl",
+          "status": "INCORRECT",
+          "confidence": 0.725,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "transaction_id": {
+          "expected": "T2612141000000085",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Karthik Verma",
+            "upi_id": "karthik.v@axl",
+            "bank": "Kotak XX5501"
+          },
+          "extracted": {
+            "name": null,
+            "upi_id": "karthik.v@axl",
+            "bank": "Kotak XX5501"
+          },
+          "status": "CORRECT",
+          "confidence": 0.807,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "KYC Nodal Officer",
+            "upi_id": "kycupdate.cell5@ibl",
+            "bank": "HDFC Bank"
+          },
+          "extracted": {
+            "name": "KYC Nodalofficer",
+            "upi_id": "kycupdate.cell5@bl",
+            "bank": "HDFC Bank"
+          },
+          "status": "INCORRECT",
+          "confidence": 0.807,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_pp_06",
+      "app": "PhonePe",
+      "layout": "standard_receipt",
+      "quality_profile": "low_contrast_dark",
+      "resolution": "380x680",
+      "font": "Trebuchet",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_06.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 33.33,
+      "ocr_char_similarity_pct": 80.57,
+      "correct_fields": 2,
+      "total_fields": 7,
+      "field_accuracy_pct": 28.57,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "PHISHING_PAYMENT_LINK"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 0.45
+      },
+      "processing_ms": 2757.3,
+      "fields": {
+        "transaction_amount": {
+          "expected": 7500.0,
+          "extracted": 7500.0,
+          "status": "CORRECT",
+          "confidence": 0.767,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "27 Nov 2026",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "transaction_time": {
+          "expected": "18:48",
+          "extracted": "18:48",
+          "status": "CORRECT",
+          "confidence": 0.555,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "upi_id": {
+          "expected": "taskearn.vip6@axl",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "transaction_id": {
+          "expected": "410004751478",
+          "extracted": "410004751475",
+          "status": "INCORRECT",
+          "confidence": 0.555,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Meera Iyer",
+            "upi_id": "meera.i@ybl",
+            "bank": "Canara Bank XX7712"
+          },
+          "extracted": {
+            "name": "Meerayer",
+            "upi_id": null,
+            "bank": null
+          },
+          "status": "INCORRECT",
+          "confidence": 0.473,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Telegram Task Rewards",
+            "upi_id": "taskearn.vip6@axl",
+            "bank": "Kotak"
+          },
+          "extracted": {
+            "name": "Telegram Task Rewards",
+            "upi_id": null,
+            "bank": null
+          },
+          "status": "INCORRECT",
+          "confidence": 0.473,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        }
+      }
+    },
+    {
+      "id": "ch_pp_07",
+      "app": "PhonePe",
+      "layout": "compact_card",
+      "quality_profile": "slight_skew_noisy",
+      "resolution": "640x920",
+      "font": "Candara",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_07.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 75.0,
+      "ocr_char_similarity_pct": 90.67,
+      "correct_fields": 5,
+      "total_fields": 7,
+      "field_accuracy_pct": 71.43,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "IMPERSONATION_SCAM"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 0.55
+      },
+      "processing_ms": 3063.3,
+      "fields": {
+        "transaction_amount": {
+          "expected": 24500.0,
+          "extracted": 24500.0,
+          "status": "CORRECT",
+          "confidence": 0.875,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "15/11/2026",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "transaction_time": {
+          "expected": "07:55 PM",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "upi_id": {
+          "expected": "customduty.ind7@ybl",
+          "extracted": "customduty.ind7@ybl",
+          "status": "CORRECT",
+          "confidence": 0.866,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "410005543391",
+          "extracted": "410005543391",
+          "status": "CORRECT",
+          "confidence": 0.885,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Arjun Das",
+            "upi_id": "arjun.d@ibl",
+            "bank": "PNB XX2209"
+          },
+          "extracted": {
+            "name": "Arjun Das",
+            "upi_id": "arjun.d@ibl",
+            "bank": "PNB XX2209"
+          },
+          "status": "CORRECT",
+          "confidence": 0.847,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Customs Parcel Clearance",
+            "upi_id": "customduty.ind7@ybl",
+            "bank": "PNB"
+          },
+          "extracted": {
+            "name": "Customs Parcel Clearance",
+            "upi_id": "customduty.ind7@ybl",
+            "bank": "PNB"
+          },
+          "status": "CORRECT",
+          "confidence": 0.847,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_pp_08",
+      "app": "PhonePe",
+      "layout": "history_detail",
+      "quality_profile": "whatsapp_double_jpeg",
+      "resolution": "480x854",
+      "font": "Corbel",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_08.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 66.67,
+      "ocr_char_similarity_pct": 88.67,
+      "correct_fields": 6,
+      "total_fields": 7,
+      "field_accuracy_pct": 85.71,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "PHISHING_PAYMENT_LINK"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 1.0
+      },
+      "processing_ms": 2352.9,
+      "fields": {
+        "transaction_amount": {
+          "expected": 9999.0,
+          "extracted": 9999.0,
+          "status": "CORRECT",
+          "confidence": 0.83,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "08 Dec 2026",
+          "extracted": "8 Dec 2026",
+          "status": "CORRECT",
+          "confidence": 0.822,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "14:22",
+          "extracted": "14:22",
+          "status": "CORRECT",
+          "confidence": 0.601,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "upi_id": {
+          "expected": "luckydraw.win8@ibl",
+          "extracted": "luckydraw.win8@ibl",
+          "status": "CORRECT",
+          "confidence": 0.822,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "410006335304",
+          "extracted": "T2612171000000136",
+          "status": "INCORRECT",
+          "confidence": 0.583,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Kavita Patel",
+            "upi_id": "kavita.p@axl",
+            "bank": "Bank of Baroda XX6014"
+          },
+          "extracted": {
+            "name": "Kavita Patel",
+            "upi_id": "kavita.p@axl",
+            "bank": "Bank of Baroda"
+          },
+          "status": "CORRECT",
+          "confidence": 0.804,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Mega Lottery Claims",
+            "upi_id": "luckydraw.win8@ibl",
+            "bank": "Canara Bank"
+          },
+          "extracted": {
+            "name": "Mega Lottery Claims",
+            "upi_id": "luckydraw.win8@ibl",
+            "bank": "Canara Bank"
+          },
+          "status": "CORRECT",
+          "confidence": 0.804,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_pp_09",
+      "app": "PhonePe",
+      "layout": "scam_overlay",
+      "quality_profile": "clean_standard",
+      "resolution": "720x1280",
+      "font": "SegoeUI",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_09.png",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 91.67,
+      "ocr_char_similarity_pct": 97.22,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": false,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": false,
+        "predicted_app": "PhonePe",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "LEGITIMATE"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.0
+      },
+      "processing_ms": 2202.2,
+      "fields": {
+        "transaction_amount": {
+          "expected": 1450.0,
+          "extracted": 1450.0,
+          "status": "CORRECT",
+          "confidence": 0.94,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "04 Nov 2026",
+          "extracted": "04 Nov 2026",
+          "status": "CORRECT",
+          "confidence": 0.93,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "09:14 PM",
+          "extracted": "09:14 PM",
+          "status": "CORRECT",
+          "confidence": 0.92,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "apexdigital.srv9@axl",
+          "extracted": "apexdigital.srv9@axl",
+          "status": "CORRECT",
+          "confidence": 0.93,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "410007127217",
+          "extracted": "410007127217",
+          "status": "CORRECT",
+          "confidence": 0.95,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Vikram Singh",
+            "upi_id": "vikram.s@ybl",
+            "bank": "SBI XX9912"
+          },
+          "extracted": {
+            "name": "Vikram Singh",
+            "upi_id": "vikram.s@ybl",
+            "bank": "SBI XX9912"
+          },
+          "status": "CORRECT",
+          "confidence": 0.91,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Apex Digital Services",
+            "upi_id": "apexdigital.srv9@axl",
+            "bank": "YES BANK"
+          },
+          "extracted": {
+            "name": "Apex Digital Services",
+            "upi_id": "apexdigital.srv9@axl",
+            "bank": "YES BANK"
+          },
+          "status": "CORRECT",
+          "confidence": 0.91,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_pp_10",
+      "app": "PhonePe",
+      "layout": "partial_cropped",
+      "quality_profile": "whatsapp_compressed",
+      "resolution": "540x960",
+      "font": "Arial",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_10.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 90.91,
+      "ocr_char_similarity_pct": 96.97,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "IMPERSONATION_SCAM"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 0.45
+      },
+      "processing_ms": 2491.0,
+      "fields": {
+        "transaction_amount": {
+          "expected": 7500.0,
+          "extracted": 7500.0,
+          "status": "CORRECT",
+          "confidence": 0.847,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "12 Dec 2026",
+          "extracted": "12 Dec 2026",
+          "status": "CORRECT",
+          "confidence": 0.838,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "11:20 AM",
+          "extracted": "11:20AM",
+          "status": "CORRECT",
+          "confidence": 0.829,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": null,
+          "extracted": null,
+          "status": "CORRECT",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "transaction_id": {
+          "expected": "410007919130",
+          "extracted": "410007919130",
+          "status": "CORRECT",
+          "confidence": 0.856,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Neha Sharma",
+            "upi_id": "neha.s@ibl",
+            "bank": "HDFC Bank XX4410"
+          },
+          "extracted": {
+            "name": "Neha Sharma",
+            "upi_id": "neha.s@ibl",
+            "bank": "HDFC Bank XX4410"
+          },
+          "status": "CORRECT",
+          "confidence": 0.82,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Traffic E-Challan Cell",
+            "upi_id": null,
+            "bank": "ICICI Bank"
+          },
+          "extracted": {
+            "name": "Traffic E-Challan Cell",
+            "upi_id": null,
+            "bank": "ICICI Bank"
+          },
+          "status": "CORRECT",
+          "confidence": 0.82,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_pp_11",
+      "app": "PhonePe",
+      "layout": "standard_receipt",
+      "quality_profile": "clean_hd",
+      "resolution": "1080x1920",
+      "font": "Calibri",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_11.png",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 83.33,
+      "ocr_char_similarity_pct": 95.77,
+      "correct_fields": 6,
+      "total_fields": 7,
+      "field_accuracy_pct": 85.71,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "PENDING",
+        "predicted_category": "UNAUTHORIZED_UPI_DEBIT"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 0.85
+      },
+      "processing_ms": 3183.6,
+      "fields": {
+        "transaction_amount": {
+          "expected": 24500.0,
+          "extracted": 24500.0,
+          "status": "CORRECT",
+          "confidence": 0.94,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "14/12/2026",
+          "extracted": "14/12/2026",
+          "status": "CORRECT",
+          "confidence": 0.73,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "transaction_time": {
+          "expected": "03:05 PM",
+          "extracted": "03:05 PM",
+          "status": "CORRECT",
+          "confidence": 0.92,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "quickloan.fee11@ibl",
+          "extracted": "quickloan.fee11@ibl",
+          "status": "CORRECT",
+          "confidence": 0.93,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "410008711043",
+          "extracted": "410008711043",
+          "status": "CORRECT",
+          "confidence": 0.95,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Ananya Deshmukh",
+            "upi_id": "ananya.d@axl",
+            "bank": "Axis Bank XX4192"
+          },
+          "extracted": {
+            "name": "Ananya Deshmukh",
+            "upi_id": "ananya.d@axl",
+            "bank": "Axis Bank XX4192"
+          },
+          "status": "CORRECT",
+          "confidence": 0.91,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "QuickLoan Processing",
+            "upi_id": "quickloan.fee11@ibl",
+            "bank": "Axis Bank"
+          },
+          "extracted": {
+            "name": "Quick Loan Processing",
+            "upi_id": "quickloan.fee11@ibl",
+            "bank": "Axis Bank"
+          },
+          "status": "INCORRECT",
+          "confidence": 0.91,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_pp_12",
+      "app": "PhonePe",
+      "layout": "compact_card",
+      "quality_profile": "clean_standard",
+      "resolution": "720x1280",
+      "font": "Tahoma",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_12.png",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 91.67,
+      "ocr_char_similarity_pct": 95.83,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": false,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "IMPERSONATION_SCAM"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 1.0
+      },
+      "processing_ms": 2842.3,
+      "fields": {
+        "transaction_amount": {
+          "expected": 9999.0,
+          "extracted": 9999.0,
+          "status": "CORRECT",
+          "confidence": 0.94,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "19 Nov 2026",
+          "extracted": "19 Nov 2026",
+          "status": "CORRECT",
+          "confidence": 0.93,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "08:42 PM",
+          "extracted": "08:42PM",
+          "status": "CORRECT",
+          "confidence": 0.92,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "simupdate.kyc12@axl",
+          "extracted": "simupdate.kyc12@axl",
+          "status": "CORRECT",
+          "confidence": 0.93,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "410009502956",
+          "extracted": "410009502956",
+          "status": "CORRECT",
+          "confidence": 0.95,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Rohan Mehta",
+            "upi_id": "rohan.m@ybl",
+            "bank": "HDFC Bank XX8821"
+          },
+          "extracted": {
+            "name": "Rohan Mehta",
+            "upi_id": "rohan.m@ybl",
+            "bank": "HDFC Bank XX8821"
+          },
+          "status": "CORRECT",
+          "confidence": 0.91,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "SIM KYC Verification",
+            "upi_id": "simupdate.kyc12@axl",
+            "bank": "SBI"
+          },
+          "extracted": {
+            "name": "SIM KYC Verification",
+            "upi_id": "simupdate.kyc12@axl",
+            "bank": "SBI"
+          },
+          "status": "CORRECT",
+          "confidence": 0.91,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_pp_13",
+      "app": "PhonePe",
+      "layout": "history_detail",
+      "quality_profile": "whatsapp_compressed",
+      "resolution": "720x1080",
+      "font": "Verdana",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_13.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 91.67,
+      "ocr_char_similarity_pct": 97.22,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": false,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "LEGITIMATE"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": false,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.0
+      },
+      "processing_ms": 2780.9,
+      "fields": {
+        "transaction_amount": {
+          "expected": 1450.0,
+          "extracted": 1450.0,
+          "status": "CORRECT",
+          "confidence": 0.878,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "03 Dec 2026",
+          "extracted": "03 Dec 2026",
+          "status": "CORRECT",
+          "confidence": 0.869,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "10:15 AM",
+          "extracted": "10:15AM",
+          "status": "CORRECT",
+          "confidence": 0.859,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "lakshmi.kirana13@ybl",
+          "extracted": "lakshmi.kirana13@ybl",
+          "status": "CORRECT",
+          "confidence": 0.869,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "410010294869",
+          "extracted": "410010294869",
+          "status": "CORRECT",
+          "confidence": 0.887,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Suresh Kulkarni",
+            "upi_id": "suresh.k@ibl",
+            "bank": "SBI XX1904"
+          },
+          "extracted": {
+            "name": "Suresh Kulkarni",
+            "upi_id": "suresh.k@ibl",
+            "bank": "SBI XX1904"
+          },
+          "status": "CORRECT",
+          "confidence": 0.85,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Sri Lakshmi Kirana Store",
+            "upi_id": "lakshmi.kirana13@ybl",
+            "bank": "HDFC Bank"
+          },
+          "extracted": {
+            "name": "Sri Lakshmi Kirana Store",
+            "upi_id": "lakshmi.kirana13@ybl",
+            "bank": "HDFC Bank"
+          },
+          "status": "CORRECT",
+          "confidence": 0.85,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_pp_14",
+      "app": "PhonePe",
+      "layout": "scam_overlay",
+      "quality_profile": "low_res_compressed",
+      "resolution": "540x960",
+      "font": "Trebuchet",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_14.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 58.33,
+      "ocr_char_similarity_pct": 86.5,
+      "correct_fields": 4,
+      "total_fields": 7,
+      "field_accuracy_pct": 57.14,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "LEGITIMATE"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": false,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.0
+      },
+      "processing_ms": 2248.0,
+      "fields": {
+        "transaction_amount": {
+          "expected": 7500.0,
+          "extracted": 7500.0,
+          "status": "CORRECT",
+          "confidence": 0.791,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "27 Nov 2026",
+          "extracted": "27 Nov 2026",
+          "status": "CORRECT",
+          "confidence": 0.782,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "18:48",
+          "extracted": "18:48",
+          "status": "CORRECT",
+          "confidence": 0.572,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "upi_id": {
+          "expected": "apollopharmacy14@ibl",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "transaction_id": {
+          "expected": "410011086782",
+          "extracted": "410011086782",
+          "status": "CORRECT",
+          "confidence": 0.572,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Deepa Nair",
+            "upi_id": "deepa.n@axl",
+            "bank": "ICICI Bank XX3310"
+          },
+          "extracted": {
+            "name": "Deepa Nair",
+            "upi_id": null,
+            "bank": null
+          },
+          "status": "INCORRECT",
+          "confidence": 0.488,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Apollo Pharmacy",
+            "upi_id": "apollopharmacy14@ibl",
+            "bank": "Kotak"
+          },
+          "extracted": {
+            "name": null,
+            "upi_id": null,
+            "bank": null
+          },
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        }
+      }
+    },
+    {
+      "id": "ch_pp_15",
+      "app": "PhonePe",
+      "layout": "partial_cropped",
+      "quality_profile": "motion_blur",
+      "resolution": "450x800",
+      "font": "Candara",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_15.png",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 25.0,
+      "ocr_char_similarity_pct": 62.26,
+      "correct_fields": 3,
+      "total_fields": 7,
+      "field_accuracy_pct": 42.86,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": false,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "UNKNOWN",
+        "predicted_category": "LEGITIMATE"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": false,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.0
+      },
+      "processing_ms": 4367.5,
+      "fields": {
+        "transaction_amount": {
+          "expected": 24500.0,
+          "extracted": 24500.0,
+          "status": "CORRECT",
+          "confidence": 0.539,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "transaction_date": {
+          "expected": "15/11/2026",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "transaction_time": {
+          "expected": null,
+          "extracted": null,
+          "status": "CORRECT",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "upi_id": {
+          "expected": "udupigrand.dine15@axl",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "transaction_id": {
+          "expected": "410011878695",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "payer_details": {
+          "expected": null,
+          "extracted": {
+            "name": null,
+            "upi_id": null,
+            "bank": null
+          },
+          "status": "CORRECT",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Udupi Grand Restaurant",
+            "upi_id": "udupigrand.dine15@axl",
+            "bank": "PNB"
+          },
+          "extracted": {
+            "name": "Udupi Grand Restaurant",
+            "upi_id": null,
+            "bank": null
+          },
+          "status": "INCORRECT",
+          "confidence": 0.504,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        }
+      }
+    },
+    {
+      "id": "ch_pp_16",
+      "app": "PhonePe",
+      "layout": "standard_receipt",
+      "quality_profile": "low_contrast_dark",
+      "resolution": "380x680",
+      "font": "Corbel",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_16.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 25.0,
+      "ocr_char_similarity_pct": 73.64,
+      "correct_fields": 1,
+      "total_fields": 7,
+      "field_accuracy_pct": 14.29,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": false,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "UNKNOWN",
+        "predicted_category": "LEGITIMATE"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": false,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.0
+      },
+      "processing_ms": 2275.2,
+      "fields": {
+        "transaction_amount": {
+          "expected": 9999.0,
+          "extracted": 9999.0,
+          "status": "CORRECT",
+          "confidence": 0.506,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "transaction_date": {
+          "expected": "08 Dec 2026",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "transaction_time": {
+          "expected": "14:22",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "upi_id": {
+          "expected": "metrofuel.petrol16@ybl",
+          "extracted": "metrofuelpetroli6@ybl",
+          "status": "INCORRECT",
+          "confidence": 0.759,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "410012670608",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Meera Iyer",
+            "upi_id": "meera.i@ibl",
+            "bank": "Canara Bank XX7712"
+          },
+          "extracted": {
+            "name": null,
+            "upi_id": null,
+            "bank": null
+          },
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Metro Fuel Station",
+            "upi_id": "metrofuel.petrol16@ybl",
+            "bank": "Canara Bank"
+          },
+          "extracted": {
+            "name": "Metro Fuel Station",
+            "upi_id": "metrofuelpetroli6@ybl",
+            "bank": null
+          },
+          "status": "INCORRECT",
+          "confidence": 0.742,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        }
+      }
+    },
+    {
+      "id": "ch_pp_17",
+      "app": "PhonePe",
+      "layout": "compact_card",
+      "quality_profile": "slight_skew_noisy",
+      "resolution": "640x920",
+      "font": "SegoeUI",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_17.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 100.0,
+      "ocr_char_similarity_pct": 100.0,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": false,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "LEGITIMATE"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": false,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.0
+      },
+      "processing_ms": 2601.7,
+      "fields": {
+        "transaction_amount": {
+          "expected": 1450.0,
+          "extracted": 1450.0,
+          "status": "CORRECT",
+          "confidence": 0.875,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "04 Nov 2026",
+          "extracted": "04 Nov 2026",
+          "status": "CORRECT",
+          "confidence": 0.866,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "09:14 PM",
+          "extracted": "09:14PM",
+          "status": "CORRECT",
+          "confidence": 0.857,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "ramesh.home17@ibl",
+          "extracted": "ramesh.home17@ibl",
+          "status": "CORRECT",
+          "confidence": 0.866,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "410013462521",
+          "extracted": "410013462521",
+          "status": "CORRECT",
+          "confidence": 0.885,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Arjun Das",
+            "upi_id": "arjun.d@axl",
+            "bank": "PNB XX2209"
+          },
+          "extracted": {
+            "name": "Arjun Das",
+            "upi_id": "arjun.d@axl",
+            "bank": "PNB XX2209"
+          },
+          "status": "CORRECT",
+          "confidence": 0.847,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Ramesh House Rent",
+            "upi_id": "ramesh.home17@ibl",
+            "bank": "YES BANK"
+          },
+          "extracted": {
+            "name": "Ramesh House Rent",
+            "upi_id": "ramesh.home17@ibl",
+            "bank": "YES BANK"
+          },
+          "status": "CORRECT",
+          "confidence": 0.847,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_pp_18",
+      "app": "PhonePe",
+      "layout": "history_detail",
+      "quality_profile": "whatsapp_double_jpeg",
+      "resolution": "480x854",
+      "font": "Arial",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_18.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 83.33,
+      "ocr_char_similarity_pct": 95.14,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "LEGITIMATE"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": false,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.0
+      },
+      "processing_ms": 2877.4,
+      "fields": {
+        "transaction_amount": {
+          "expected": 7500.0,
+          "extracted": 7500.0,
+          "status": "CORRECT",
+          "confidence": 0.83,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "12 Dec 2026",
+          "extracted": "12 Dec 2026",
+          "status": "CORRECT",
+          "confidence": 0.822,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "11:20 AM",
+          "extracted": "11:20AM",
+          "status": "CORRECT",
+          "confidence": 0.813,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "freshmart.retail18@axl",
+          "extracted": "freshmart.retail18@axl",
+          "status": "CORRECT",
+          "confidence": 0.822,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "410014254434",
+          "extracted": "410014254434",
+          "status": "CORRECT",
+          "confidence": 0.839,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Kavita Patel",
+            "upi_id": "kavita.p@ybl",
+            "bank": "Bank of Baroda XX6014"
+          },
+          "extracted": {
+            "name": "Kavita Patel",
+            "upi_id": "kavita.p@ybl",
+            "bank": "Bank of Baroda XX6014"
+          },
+          "status": "CORRECT",
+          "confidence": 0.804,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Fresh Mart Supermarket",
+            "upi_id": "freshmart.retail18@axl",
+            "bank": "ICICI Bank"
+          },
+          "extracted": {
+            "name": "Fresh Mart Supermarket",
+            "upi_id": "freshmart.retail18@axl",
+            "bank": null
+          },
+          "status": "CORRECT",
+          "confidence": 0.804,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_pp_19",
+      "app": "PhonePe",
+      "layout": "scam_overlay",
+      "quality_profile": "clean_standard",
+      "resolution": "720x1280",
+      "font": "Calibri",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_19.png",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 91.67,
+      "ocr_char_similarity_pct": 97.62,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": false,
+        "predicted_app": "PhonePe",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "PHISHING_PAYMENT_LINK"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": false,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 0.55
+      },
+      "processing_ms": 2595.8,
+      "fields": {
+        "transaction_amount": {
+          "expected": 24500.0,
+          "extracted": 24500.0,
+          "status": "CORRECT",
+          "confidence": 0.94,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "14/12/2026",
+          "extracted": "14/12/2026",
+          "status": "CORRECT",
+          "confidence": 0.73,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "transaction_time": {
+          "expected": "03:05 PM",
+          "extracted": "03:05 PM",
+          "status": "CORRECT",
+          "confidence": 0.92,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "citypower.bill19@ybl",
+          "extracted": "citypower.bill19@ybl",
+          "status": "CORRECT",
+          "confidence": 0.93,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "410015046347",
+          "extracted": "410015046347",
+          "status": "CORRECT",
+          "confidence": 0.95,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Vikram Singh",
+            "upi_id": "vikram.s@ibl",
+            "bank": "SBI XX9912"
+          },
+          "extracted": {
+            "name": "Vikram Singh",
+            "upi_id": "vikram.s@ibl",
+            "bank": "SBI XX9912"
+          },
+          "status": "CORRECT",
+          "confidence": 0.91,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "City Power Utility",
+            "upi_id": "citypower.bill19@ybl",
+            "bank": "Axis Bank"
+          },
+          "extracted": {
+            "name": "City Power Utility",
+            "upi_id": "citypower.bill19@ybl",
+            "bank": "Axis Bank"
+          },
+          "status": "CORRECT",
+          "confidence": 0.91,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_pp_20",
+      "app": "PhonePe",
+      "layout": "partial_cropped",
+      "quality_profile": "whatsapp_compressed",
+      "resolution": "540x960",
+      "font": "Tahoma",
+      "file_path": "challenging_dataset/screenshots/phonepe/ch_pp_20.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 91.67,
+      "ocr_char_similarity_pct": 95.83,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "PhonePe",
+        "predicted_status": "FAILED",
+        "predicted_category": "LEGITIMATE"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": false,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.0
+      },
+      "processing_ms": 1949.5,
+      "fields": {
+        "transaction_amount": {
+          "expected": 9999.0,
+          "extracted": 9999.0,
+          "status": "CORRECT",
+          "confidence": 0.847,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "19 Nov 2026",
+          "extracted": "19 Nov 2026",
+          "status": "CORRECT",
+          "confidence": 0.838,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "08:42 PM",
+          "extracted": "08:42PM",
+          "status": "CORRECT",
+          "confidence": 0.829,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "crossword.books20@ibl",
+          "extracted": "crossword.books20@ibl",
+          "status": "CORRECT",
+          "confidence": 0.838,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "T2612111000000340",
+          "extracted": "T2612111000000340",
+          "status": "CORRECT",
+          "confidence": 0.595,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Neha Sharma",
+            "upi_id": "neha.s@axl",
+            "bank": "HDFC Bank XX4410"
+          },
+          "extracted": {
+            "name": "Neha Sharma",
+            "upi_id": "neha.s@axl",
+            "bank": "HDFC Bank XX4410"
+          },
+          "status": "CORRECT",
+          "confidence": 0.82,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Crossword Bookstore",
+            "upi_id": "crossword.books20@ibl",
+            "bank": "SBI"
+          },
+          "extracted": {
+            "name": "Crossword Bookstore",
+            "upi_id": "crossword.books20@ibl",
+            "bank": "SBI"
+          },
+          "status": "CORRECT",
+          "confidence": 0.82,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_01",
+      "app": "Google Pay",
+      "layout": "compact_card",
+      "quality_profile": "whatsapp_compressed",
+      "resolution": "720x1280",
+      "font": "Arial",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_01.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 83.33,
+      "ocr_char_similarity_pct": 95.14,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "Google Pay",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "PHISHING_PAYMENT_LINK"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 0.75
+      },
+      "processing_ms": 3082.0,
+      "fields": {
+        "transaction_amount": {
+          "expected": 2999.0,
+          "extracted": 2999.0,
+          "status": "CORRECT",
+          "confidence": 0.878,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "12 Dec 2026",
+          "extracted": "12 Dec 2026",
+          "status": "CORRECT",
+          "confidence": 0.869,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "11:20 AM",
+          "extracted": "11:20AM",
+          "status": "CORRECT",
+          "confidence": 0.699,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "upi_id": {
+          "expected": "powerbill.desk1@okaxis",
+          "extracted": "powerbill.desk1@okaxis",
+          "status": "CORRECT",
+          "confidence": 0.869,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "510016630173",
+          "extracted": "510016630173",
+          "status": "CORRECT",
+          "confidence": 0.887,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Rohan Mehta",
+            "upi_id": "rohan.m@oksbi",
+            "bank": "HDFC Bank XX8821"
+          },
+          "extracted": {
+            "name": "Rohan Mehta",
+            "upi_id": "rohan.m@oksbi",
+            "bank": "HDFC Bank XX8821"
+          },
+          "status": "CORRECT",
+          "confidence": 0.85,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "State Power Discom",
+            "upi_id": "powerbill.desk1@okaxis",
+            "bank": "ICICI Bank"
+          },
+          "extracted": {
+            "name": "State Power Discom",
+            "upi_id": "powerbill.desk1@okaxis",
+            "bank": null
+          },
+          "status": "CORRECT",
+          "confidence": 0.85,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_02",
+      "app": "Google Pay",
+      "layout": "history_detail",
+      "quality_profile": "low_res_compressed",
+      "resolution": "720x1080",
+      "font": "Calibri",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_02.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 16.67,
+      "ocr_char_similarity_pct": 59.03,
+      "correct_fields": 1,
+      "total_fields": 7,
+      "field_accuracy_pct": 14.29,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": false,
+        "status_correct": true,
+        "category_correct": false,
+        "predicted_app": "UPI",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "UNAUTHORIZED_UPI_DEBIT"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.35
+      },
+      "processing_ms": 3526.6,
+      "fields": {
+        "transaction_amount": {
+          "expected": 12400.0,
+          "extracted": 12400.0,
+          "status": "CORRECT",
+          "confidence": 0.797,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "14/12/2026",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "transaction_time": {
+          "expected": "03:05 PM",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "upi_id": {
+          "expected": "olxpay.receive2@oksbi",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "transaction_id": {
+          "expected": "510017422086",
+          "extracted": "510022422086",
+          "status": "INCORRECT",
+          "confidence": 0.577,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Suresh Kulkarni",
+            "upi_id": "suresh.k@okhdfcbank",
+            "bank": "SBI XX1904"
+          },
+          "extracted": {
+            "name": null,
+            "upi_id": null,
+            "bank": null
+          },
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "payee_details": {
+          "expected": {
+            "name": "OLX Buyer Support",
+            "upi_id": "olxpay.receive2@oksbi",
+            "bank": "Axis Bank"
+          },
+          "extracted": {
+            "name": "O Lx Buyer Support",
+            "upi_id": null,
+            "bank": null
+          },
+          "status": "INCORRECT",
+          "confidence": 0.492,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        }
+      }
+    },
+    {
+      "id": "ch_gp_03",
+      "app": "Google Pay",
+      "layout": "scam_overlay",
+      "quality_profile": "motion_blur",
+      "resolution": "540x960",
+      "font": "Tahoma",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_03.png",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 58.33,
+      "ocr_char_similarity_pct": 85.56,
+      "correct_fields": 6,
+      "total_fields": 7,
+      "field_accuracy_pct": 85.71,
+      "requires_manual_verification": false,
+      "classification": {
+        "app_correct": false,
+        "status_correct": false,
+        "category_correct": true,
+        "predicted_app": "CRED",
+        "predicted_status": "PENDING",
+        "predicted_category": "UPI_COLLECT_REQUEST_FRAUD"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 1.0
+      },
+      "processing_ms": 3286.2,
+      "fields": {
+        "transaction_amount": {
+          "expected": 31250.0,
+          "extracted": 31250.0,
+          "status": "CORRECT",
+          "confidence": 0.829,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "19 Nov 2026",
+          "extracted": "19 Nov 2026",
+          "status": "CORRECT",
+          "confidence": 0.82,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "08:42 PM",
+          "extracted": "08:42PM",
+          "status": "CORRECT",
+          "confidence": 0.811,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "reward.collect3@okhdfcbank",
+          "extracted": "reward.collect3@okhdfcbank",
+          "status": "CORRECT",
+          "confidence": 0.82,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "510018213999",
+          "extracted": "510018213999",
+          "status": "CORRECT",
+          "confidence": 0.838,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Deepa Nair",
+            "upi_id": "deepa.n@okicici",
+            "bank": "ICICI Bank XX3310"
+          },
+          "extracted": {
+            "name": "Deepa Nal",
+            "upi_id": null,
+            "bank": "ICICI Bank"
+          },
+          "status": "INCORRECT",
+          "confidence": 0.802,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Cashback Credit Hub",
+            "upi_id": "reward.collect3@okhdfcbank",
+            "bank": "SBI"
+          },
+          "extracted": {
+            "name": "Cashback Credit Hub",
+            "upi_id": "reward.collect3@okhdfcbank",
+            "bank": "HDFC Bank"
+          },
+          "status": "CORRECT",
+          "confidence": 0.802,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_04",
+      "app": "Google Pay",
+      "layout": "partial_cropped",
+      "quality_profile": "low_contrast_dark",
+      "resolution": "450x800",
+      "font": "Verdana",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_04.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 45.45,
+      "ocr_char_similarity_pct": 83.95,
+      "correct_fields": 3,
+      "total_fields": 7,
+      "field_accuracy_pct": 42.86,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "Google Pay",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "REMOTE_ACCESS_APP_SCAM"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 0.9
+      },
+      "processing_ms": 3691.1,
+      "fields": {
+        "transaction_amount": {
+          "expected": 42000.0,
+          "extracted": 42000.0,
+          "status": "CORRECT",
+          "confidence": 0.797,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "03 Dec 2026",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "transaction_time": {
+          "expected": "10:15 AM",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "upi_id": {
+          "expected": null,
+          "extracted": null,
+          "status": "CORRECT",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "transaction_id": {
+          "expected": "510019005912",
+          "extracted": "510019005912",
+          "status": "CORRECT",
+          "confidence": 0.576,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Karthik Verma",
+            "upi_id": "karthik.v@okaxis",
+            "bank": "Kotak XX5501"
+          },
+          "extracted": {
+            "name": "Karthik Vermia",
+            "upi_id": "korthik.v@okaxis",
+            "bank": "Kotak XX5501"
+          },
+          "status": "INCORRECT",
+          "confidence": 0.771,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Bank Tech Support",
+            "upi_id": null,
+            "bank": "HDFC Bank"
+          },
+          "extracted": {
+            "name": null,
+            "upi_id": null,
+            "bank": null
+          },
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        }
+      }
+    },
+    {
+      "id": "ch_gp_05",
+      "app": "Google Pay",
+      "layout": "standard_receipt",
+      "quality_profile": "slight_skew_noisy",
+      "resolution": "380x680",
+      "font": "Trebuchet",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_05.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 66.67,
+      "ocr_char_similarity_pct": 91.09,
+      "correct_fields": 6,
+      "total_fields": 7,
+      "field_accuracy_pct": 85.71,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": false,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "UPI",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "IMPERSONATION_SCAM"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 1.0
+      },
+      "processing_ms": 2904.2,
+      "fields": {
+        "transaction_amount": {
+          "expected": 2999.0,
+          "extracted": 2999.0,
+          "status": "CORRECT",
+          "confidence": 0.803,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "27 Nov 2026",
+          "extracted": "27 Nov 2026",
+          "status": "CORRECT",
+          "confidence": 0.794,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "18:48",
+          "extracted": "18:48",
+          "status": "CORRECT",
+          "confidence": 0.581,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "upi_id": {
+          "expected": "kycupdate.cell5@okaxis",
+          "extracted": "kycupdate.cell5@okaxis",
+          "status": "CORRECT",
+          "confidence": 0.794,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "510019797825",
+          "extracted": "510019797825",
+          "status": "CORRECT",
+          "confidence": 0.581,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Meera Iyer",
+            "upi_id": "meera.i@oksbi",
+            "bank": "Canara Bank XX7712"
+          },
+          "extracted": {
+            "name": "Meera lyer",
+            "upi_id": null,
+            "bank": "Canara Bank XX7712"
+          },
+          "status": "INCORRECT",
+          "confidence": 0.777,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "KYC Nodal Officer",
+            "upi_id": "kycupdate.cell5@okaxis",
+            "bank": "Kotak"
+          },
+          "extracted": {
+            "name": "KYC Nodal Officer",
+            "upi_id": "kycupdate.cell5@okaxis",
+            "bank": "Kotak"
+          },
+          "status": "CORRECT",
+          "confidence": 0.777,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_06",
+      "app": "Google Pay",
+      "layout": "compact_card",
+      "quality_profile": "whatsapp_double_jpeg",
+      "resolution": "640x920",
+      "font": "Candara",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_06.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 83.33,
+      "ocr_char_similarity_pct": 95.54,
+      "correct_fields": 6,
+      "total_fields": 7,
+      "field_accuracy_pct": 85.71,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "Google Pay",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "PHISHING_PAYMENT_LINK"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 1.0
+      },
+      "processing_ms": 3253.7,
+      "fields": {
+        "transaction_amount": {
+          "expected": 12400.0,
+          "extracted": 12400.0,
+          "status": "CORRECT",
+          "confidence": 0.875,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "15/11/2026",
+          "extracted": "15/1/2026",
+          "status": "INCORRECT",
+          "confidence": 0.68,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "transaction_time": {
+          "expected": "07:55 PM",
+          "extracted": "07:55PM",
+          "status": "CORRECT",
+          "confidence": 0.857,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "taskearn.vip6@oksbi",
+          "extracted": "taskearn.vip6@oksbi",
+          "status": "CORRECT",
+          "confidence": 0.866,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "510020589738",
+          "extracted": "510020589738",
+          "status": "CORRECT",
+          "confidence": 0.885,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Arjun Das",
+            "upi_id": "arjun.d@okhdfcbank",
+            "bank": "PNB XX2209"
+          },
+          "extracted": {
+            "name": "Arjun Das",
+            "upi_id": "arjun.d@okhdfcbank",
+            "bank": "PNB XX2209"
+          },
+          "status": "CORRECT",
+          "confidence": 0.847,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Telegram Task Rewards",
+            "upi_id": "taskearn.vip6@oksbi",
+            "bank": "PNB"
+          },
+          "extracted": {
+            "name": "Telegram Task Rewards",
+            "upi_id": "taskearn.vip6@oksbi",
+            "bank": "PNB"
+          },
+          "status": "CORRECT",
+          "confidence": 0.847,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_07",
+      "app": "Google Pay",
+      "layout": "history_detail",
+      "quality_profile": "clean_standard",
+      "resolution": "480x854",
+      "font": "Corbel",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_07.png",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 75.0,
+      "ocr_char_similarity_pct": 94.25,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "Google Pay",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "IMPERSONATION_SCAM"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 0.55
+      },
+      "processing_ms": 3629.2,
+      "fields": {
+        "transaction_amount": {
+          "expected": 31250.0,
+          "extracted": 31250.0,
+          "status": "CORRECT",
+          "confidence": 0.892,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "08 Dec 2026",
+          "extracted": "8 Dec 2026",
+          "status": "CORRECT",
+          "confidence": 0.883,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "14:22",
+          "extracted": "14:22",
+          "status": "CORRECT",
+          "confidence": 0.646,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "upi_id": {
+          "expected": "customduty.ind7@okhdfcbank",
+          "extracted": "customduty.ind7@okhdfcbank",
+          "status": "CORRECT",
+          "confidence": 0.883,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "510021381651",
+          "extracted": "510021381651",
+          "status": "CORRECT",
+          "confidence": 0.902,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Kavita Patel",
+            "upi_id": "kavita.p@okicici",
+            "bank": "Bank of Baroda XX6014"
+          },
+          "extracted": {
+            "name": "Kavita Patel",
+            "upi_id": "kavita.p@okicici",
+            "bank": "Bank of Baroda"
+          },
+          "status": "CORRECT",
+          "confidence": 0.864,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Customs Parcel Clearance",
+            "upi_id": "customduty.ind7@okhdfcbank",
+            "bank": "Canara Bank"
+          },
+          "extracted": {
+            "name": "Customs Parcel Clearance",
+            "upi_id": "customduty.ind7@okhdfcbank",
+            "bank": "Canara Bank"
+          },
+          "status": "CORRECT",
+          "confidence": 0.864,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_08",
+      "app": "Google Pay",
+      "layout": "scam_overlay",
+      "quality_profile": "whatsapp_compressed",
+      "resolution": "720x1280",
+      "font": "SegoeUI",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_08.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 91.67,
+      "ocr_char_similarity_pct": 97.62,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": false,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "Google Pay",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "PHISHING_PAYMENT_LINK"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 1.0
+      },
+      "processing_ms": 3322.4,
+      "fields": {
+        "transaction_amount": {
+          "expected": 42000.0,
+          "extracted": 42000.0,
+          "status": "CORRECT",
+          "confidence": 0.878,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "04 Nov 2026",
+          "extracted": "04 Nov 2026",
+          "status": "CORRECT",
+          "confidence": 0.869,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "09:14 PM",
+          "extracted": "09:14PM",
+          "status": "CORRECT",
+          "confidence": 0.859,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "luckydraw.win8@okicici",
+          "extracted": "luckydraw.win8@okicici",
+          "status": "CORRECT",
+          "confidence": 0.869,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "510022173564",
+          "extracted": "510022173564",
+          "status": "CORRECT",
+          "confidence": 0.887,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Vikram Singh",
+            "upi_id": "vikram.s@okaxis",
+            "bank": "SBI XX9912"
+          },
+          "extracted": {
+            "name": "Vikram Singh",
+            "upi_id": "vikram.s@okaxis",
+            "bank": "SBI XX9912"
+          },
+          "status": "CORRECT",
+          "confidence": 0.85,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Mega Lottery Claims",
+            "upi_id": "luckydraw.win8@okicici",
+            "bank": "YES BANK"
+          },
+          "extracted": {
+            "name": "Mega Lottery Claims",
+            "upi_id": "luckydraw.win8@okicici",
+            "bank": "YES BANK"
+          },
+          "status": "CORRECT",
+          "confidence": 0.85,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_09",
+      "app": "Google Pay",
+      "layout": "partial_cropped",
+      "quality_profile": "clean_hd",
+      "resolution": "540x960",
+      "font": "Arial",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_09.png",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 87.5,
+      "ocr_char_similarity_pct": 95.83,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": false,
+        "predicted_app": "Google Pay",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "LEGITIMATE"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.0
+      },
+      "processing_ms": 3955.5,
+      "fields": {
+        "transaction_amount": {
+          "expected": 2999.0,
+          "extracted": 2999.0,
+          "status": "CORRECT",
+          "confidence": 0.909,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "12 Dec 2026",
+          "extracted": "12 Dec 2026",
+          "status": "CORRECT",
+          "confidence": 0.9,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": null,
+          "extracted": null,
+          "status": "CORRECT",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "upi_id": {
+          "expected": "apexdigital.srv9@okaxis",
+          "extracted": "apexdigital.srv9@okaxis",
+          "status": "CORRECT",
+          "confidence": 0.9,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "510022965477",
+          "extracted": "510022965477",
+          "status": "CORRECT",
+          "confidence": 0.919,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": null,
+          "extracted": {
+            "name": null,
+            "upi_id": null,
+            "bank": null
+          },
+          "status": "CORRECT",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Apex Digital Services",
+            "upi_id": "apexdigital.srv9@okaxis",
+            "bank": "ICICI Bank"
+          },
+          "extracted": {
+            "name": "Apex Digital Services",
+            "upi_id": "apexdigital.srv9@okaxis",
+            "bank": "ICICI Bank"
+          },
+          "status": "CORRECT",
+          "confidence": 0.88,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_10",
+      "app": "Google Pay",
+      "layout": "standard_receipt",
+      "quality_profile": "clean_standard",
+      "resolution": "1080x1920",
+      "font": "Calibri",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_10.png",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 83.33,
+      "ocr_char_similarity_pct": 95.3,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "Google Pay",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "IMPERSONATION_SCAM"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 0.8
+      },
+      "processing_ms": 4441.8,
+      "fields": {
+        "transaction_amount": {
+          "expected": 12400.0,
+          "extracted": 12400.0,
+          "status": "CORRECT",
+          "confidence": 0.94,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "14/12/2026",
+          "extracted": "14/12/2026",
+          "status": "CORRECT",
+          "confidence": 0.73,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "transaction_time": {
+          "expected": "03:05 PM",
+          "extracted": "03:05 PM",
+          "status": "CORRECT",
+          "confidence": 0.92,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "echallan.fine10@oksbi",
+          "extracted": "echallan.fine10@oksbi",
+          "status": "CORRECT",
+          "confidence": 0.93,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "510023757390",
+          "extracted": "510023757390",
+          "status": "CORRECT",
+          "confidence": 0.95,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Ananya Deshmukh",
+            "upi_id": "ananya.d@okhdfcbank",
+            "bank": "Axis Bank XX4192"
+          },
+          "extracted": {
+            "name": "Ananya Deshmukh",
+            "upi_id": "ananya.d@okhdfcbank",
+            "bank": "Axis Bank XX4192"
+          },
+          "status": "CORRECT",
+          "confidence": 0.91,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Traffic E-Challan Cell",
+            "upi_id": "echallan.fine10@oksbi",
+            "bank": "Axis Bank"
+          },
+          "extracted": {
+            "name": "Traffic E-Challan Cell",
+            "upi_id": "echallan.fine10@oksbi",
+            "bank": "Axis Bank"
+          },
+          "status": "CORRECT",
+          "confidence": 0.91,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_11",
+      "app": "Google Pay",
+      "layout": "compact_card",
+      "quality_profile": "whatsapp_compressed",
+      "resolution": "720x1280",
+      "font": "Tahoma",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_11.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 100.0,
+      "ocr_char_similarity_pct": 100.0,
+      "correct_fields": 6,
+      "total_fields": 7,
+      "field_accuracy_pct": 85.71,
+      "requires_manual_verification": false,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "Google Pay",
+        "predicted_status": "PENDING",
+        "predicted_category": "UNAUTHORIZED_UPI_DEBIT"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 0.85
+      },
+      "processing_ms": 3354.3,
+      "fields": {
+        "transaction_amount": {
+          "expected": 31250.0,
+          "extracted": 31250.0,
+          "status": "CORRECT",
+          "confidence": 0.878,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "19 Nov 2026",
+          "extracted": "19 Nov 2026",
+          "status": "CORRECT",
+          "confidence": 0.869,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "08:42 PM",
+          "extracted": "08:42PM",
+          "status": "CORRECT",
+          "confidence": 0.859,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "quickloan.fee11@okhdfcbank",
+          "extracted": "quickloan.fee11@okhdfcbank",
+          "status": "CORRECT",
+          "confidence": 0.869,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "510024549303",
+          "extracted": "510024549303",
+          "status": "CORRECT",
+          "confidence": 0.887,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Rohan Mehta",
+            "upi_id": "rohan.m@okicici",
+            "bank": "HDFC Bank XX8821"
+          },
+          "extracted": {
+            "name": "Rohan Mehta",
+            "upi_id": "rohan.m@okicici",
+            "bank": "HDFC Bank XX8821"
+          },
+          "status": "CORRECT",
+          "confidence": 0.85,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "QuickLoan Processing",
+            "upi_id": "quickloan.fee11@okhdfcbank",
+            "bank": "SBI"
+          },
+          "extracted": {
+            "name": "Quick Loan Processing",
+            "upi_id": "quickloan.fee11@okhdfcbank",
+            "bank": "SBI"
+          },
+          "status": "INCORRECT",
+          "confidence": 0.85,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_12",
+      "app": "Google Pay",
+      "layout": "history_detail",
+      "quality_profile": "low_res_compressed",
+      "resolution": "720x1080",
+      "font": "Verdana",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_12.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 50.0,
+      "ocr_char_similarity_pct": 84.18,
+      "correct_fields": 6,
+      "total_fields": 7,
+      "field_accuracy_pct": 85.71,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": false,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "UPI",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "IMPERSONATION_SCAM"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": true,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 0.45
+      },
+      "processing_ms": 3205.6,
+      "fields": {
+        "transaction_amount": {
+          "expected": 42000.0,
+          "extracted": 42000.0,
+          "status": "CORRECT",
+          "confidence": 0.797,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "03 Dec 2026",
+          "extracted": "03 Dec 2026",
+          "status": "CORRECT",
+          "confidence": 0.789,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "10:15 AM",
+          "extracted": "10:15AM",
+          "status": "CORRECT",
+          "confidence": 0.78,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "simupdate.kyc12@okicici",
+          "extracted": "simupdate.kyc12@okicici",
+          "status": "CORRECT",
+          "confidence": 0.789,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "510025341216",
+          "extracted": "510025341216",
+          "status": "CORRECT",
+          "confidence": 0.577,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Suresh Kulkarni",
+            "upi_id": "suresh.k@okaxis",
+            "bank": "SBI XX1904"
+          },
+          "extracted": {
+            "name": null,
+            "upi_id": "sresh@ok",
+            "bank": null
+          },
+          "status": "INCORRECT",
+          "confidence": 0.492,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "payee_details": {
+          "expected": {
+            "name": "SIM KYC Verification",
+            "upi_id": "simupdate.kyc12@okicici",
+            "bank": "HDFC Bank"
+          },
+          "extracted": {
+            "name": "SIM KYC Verification",
+            "upi_id": "simupdate.kyc12@okicici",
+            "bank": null
+          },
+          "status": "CORRECT",
+          "confidence": 0.772,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_13",
+      "app": "Google Pay",
+      "layout": "scam_overlay",
+      "quality_profile": "motion_blur",
+      "resolution": "540x960",
+      "font": "Trebuchet",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_13.png",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 75.0,
+      "ocr_char_similarity_pct": 95.06,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": false,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "UPI",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "LEGITIMATE"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": false,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.0
+      },
+      "processing_ms": 2804.3,
+      "fields": {
+        "transaction_amount": {
+          "expected": 2999.0,
+          "extracted": 2999.0,
+          "status": "CORRECT",
+          "confidence": 0.827,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "27 Nov 2026",
+          "extracted": "27 Nov 2026",
+          "status": "CORRECT",
+          "confidence": 0.818,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "18:48",
+          "extracted": "18:48",
+          "status": "CORRECT",
+          "confidence": 0.598,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "upi_id": {
+          "expected": "lakshmi.kirana13@okaxis",
+          "extracted": "lakshmi.kirana13@okaxis",
+          "status": "CORRECT",
+          "confidence": 0.818,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "510026133129",
+          "extracted": "510026133129",
+          "status": "CORRECT",
+          "confidence": 0.836,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Deepa Nair",
+            "upi_id": "deepa.n@oksbi",
+            "bank": "ICICI Bank XX3310"
+          },
+          "extracted": {
+            "name": "Deepa Nair",
+            "upi_id": null,
+            "bank": "ICICI Bank"
+          },
+          "status": "CORRECT",
+          "confidence": 0.8,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Sri Lakshmi Kirana Store",
+            "upi_id": "lakshmi.kirana13@okaxis",
+            "bank": "Kotak"
+          },
+          "extracted": {
+            "name": "Sri Lakshmi Kirana Store",
+            "upi_id": "lakshmi.kirana13@okaxis",
+            "bank": "Kotak"
+          },
+          "status": "CORRECT",
+          "confidence": 0.8,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_14",
+      "app": "Google Pay",
+      "layout": "partial_cropped",
+      "quality_profile": "low_contrast_dark",
+      "resolution": "450x800",
+      "font": "Candara",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_14.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 25.0,
+      "ocr_char_similarity_pct": 72.93,
+      "correct_fields": 1,
+      "total_fields": 7,
+      "field_accuracy_pct": 14.29,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "Google Pay",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "LEGITIMATE"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": false,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.0
+      },
+      "processing_ms": 7220.0,
+      "fields": {
+        "transaction_amount": {
+          "expected": 12400.0,
+          "extracted": 12400.0,
+          "status": "CORRECT",
+          "confidence": 0.79,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "15/11/2026",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "transaction_time": {
+          "expected": "07:55 PM",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "upi_id": {
+          "expected": "apollopharmacy14@oksbi",
+          "extracted": "apollopharmacy4@oksbi",
+          "status": "INCORRECT",
+          "confidence": 0.572,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "transaction_id": {
+          "expected": "CICAgIDn034ZA",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Karthik Verma",
+            "upi_id": "karthik.v@okhdfcbank",
+            "bank": "Kotak XX5501"
+          },
+          "extracted": {
+            "name": "Kathik Vema",
+            "upi_id": "iarthlicv@okhdfcbank",
+            "bank": "Kotak"
+          },
+          "status": "INCORRECT",
+          "confidence": 0.765,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Apollo Pharmacy",
+            "upi_id": "apollopharmacy14@oksbi",
+            "bank": "PNB"
+          },
+          "extracted": {
+            "name": null,
+            "upi_id": "apollopharmacy4@oksbi",
+            "bank": null
+          },
+          "status": "INCORRECT",
+          "confidence": 0.487,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        }
+      }
+    },
+    {
+      "id": "ch_gp_15",
+      "app": "Google Pay",
+      "layout": "standard_receipt",
+      "quality_profile": "slight_skew_noisy",
+      "resolution": "380x680",
+      "font": "Corbel",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_15.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 33.33,
+      "ocr_char_similarity_pct": 81.54,
+      "correct_fields": 2,
+      "total_fields": 7,
+      "field_accuracy_pct": 28.57,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": false,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "UPI",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "LEGITIMATE"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": false,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.0
+      },
+      "processing_ms": 5581.5,
+      "fields": {
+        "transaction_amount": {
+          "expected": 31250.0,
+          "extracted": 32250.0,
+          "status": "INCORRECT",
+          "confidence": 0.803,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "08 Dec 2026",
+          "extracted": "8 Dec 2026",
+          "status": "CORRECT",
+          "confidence": 0.794,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "14:22",
+          "extracted": null,
+          "status": "MISSING",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "upi_id": {
+          "expected": "udupigrand.dine15@okhdfcbank",
+          "extracted": "udupigrand.dines@okhdfcbank",
+          "status": "INCORRECT",
+          "confidence": 0.794,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "510027716955",
+          "extracted": "510027716955",
+          "status": "CORRECT",
+          "confidence": 0.812,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Meera Iyer",
+            "upi_id": "meera.i@okicici",
+            "bank": "Canara Bank XX7712"
+          },
+          "extracted": {
+            "name": "Meeralyet",
+            "upi_id": "meerai@okic",
+            "bank": null
+          },
+          "status": "INCORRECT",
+          "confidence": 0.777,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Udupi Grand Restaurant",
+            "upi_id": "udupigrand.dine15@okhdfcbank",
+            "bank": "Canara Bank"
+          },
+          "extracted": {
+            "name": "Udupi Grand Restaurant",
+            "upi_id": "udupigrand.dines@okhdfcbank",
+            "bank": "HDFC Bank"
+          },
+          "status": "INCORRECT",
+          "confidence": 0.777,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_16",
+      "app": "Google Pay",
+      "layout": "compact_card",
+      "quality_profile": "whatsapp_double_jpeg",
+      "resolution": "640x920",
+      "font": "SegoeUI",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_16.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 75.0,
+      "ocr_char_similarity_pct": 90.3,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": false,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "Google Pay",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "LEGITIMATE"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": false,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.0
+      },
+      "processing_ms": 5509.7,
+      "fields": {
+        "transaction_amount": {
+          "expected": 42000.0,
+          "extracted": 42000.0,
+          "status": "CORRECT",
+          "confidence": 0.875,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "04 Nov 2026",
+          "extracted": "04 Nov 2026",
+          "status": "CORRECT",
+          "confidence": 0.866,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "09:14 PM",
+          "extracted": "09:14PM",
+          "status": "CORRECT",
+          "confidence": 0.857,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "metrofuel.petrol16@okicici",
+          "extracted": "metrofuel.petrol16@okicici",
+          "status": "CORRECT",
+          "confidence": 0.866,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "510028508868",
+          "extracted": "510028508868",
+          "status": "CORRECT",
+          "confidence": 0.885,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Arjun Das",
+            "upi_id": "arjun.d@okaxis",
+            "bank": "PNB XX2209"
+          },
+          "extracted": {
+            "name": "Arjun Das",
+            "upi_id": "arjun.d@okaxis",
+            "bank": null
+          },
+          "status": "CORRECT",
+          "confidence": 0.847,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Metro Fuel Station",
+            "upi_id": "metrofuel.petrol16@okicici",
+            "bank": "YES BANK"
+          },
+          "extracted": {
+            "name": "Metro Fuel Station",
+            "upi_id": "metrofuel.petrol16@okicici",
+            "bank": "YES BANK"
+          },
+          "status": "CORRECT",
+          "confidence": 0.847,
+          "confidence_level": "MEDIUM",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_17",
+      "app": "Google Pay",
+      "layout": "history_detail",
+      "quality_profile": "clean_standard",
+      "resolution": "480x854",
+      "font": "Arial",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_17.png",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 91.67,
+      "ocr_char_similarity_pct": 97.22,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": false,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "UPI",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "LEGITIMATE"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": false,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.0
+      },
+      "processing_ms": 3684.6,
+      "fields": {
+        "transaction_amount": {
+          "expected": 2999.0,
+          "extracted": 2999.0,
+          "status": "CORRECT",
+          "confidence": 0.892,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "12 Dec 2026",
+          "extracted": "12 Dec 2026",
+          "status": "CORRECT",
+          "confidence": 0.883,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "11:20 AM",
+          "extracted": "11:20 AM",
+          "status": "CORRECT",
+          "confidence": 0.873,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "ramesh.home17@okaxis",
+          "extracted": "ramesh.home17@okaxis",
+          "status": "CORRECT",
+          "confidence": 0.883,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "510029300781",
+          "extracted": "510029300781",
+          "status": "CORRECT",
+          "confidence": 0.902,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Kavita Patel",
+            "upi_id": "kavita.p@oksbi",
+            "bank": "Bank of Baroda XX6014"
+          },
+          "extracted": {
+            "name": "Kavita Patel",
+            "upi_id": "kavita.p@oksbi",
+            "bank": "Bank of Baroda XX6014"
+          },
+          "status": "CORRECT",
+          "confidence": 0.864,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Ramesh House Rent",
+            "upi_id": "ramesh.home17@okaxis",
+            "bank": "ICICI Bank"
+          },
+          "extracted": {
+            "name": "Ramesh House Rent",
+            "upi_id": "ramesh.home17@okaxis",
+            "bank": "ICICI Bank"
+          },
+          "status": "CORRECT",
+          "confidence": 0.864,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_18",
+      "app": "Google Pay",
+      "layout": "scam_overlay",
+      "quality_profile": "whatsapp_compressed",
+      "resolution": "720x1280",
+      "font": "Calibri",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_18.jpg",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 91.67,
+      "ocr_char_similarity_pct": 97.62,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "Google Pay",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "LEGITIMATE"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": false,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.0
+      },
+      "processing_ms": 3463.0,
+      "fields": {
+        "transaction_amount": {
+          "expected": 12400.0,
+          "extracted": 12400.0,
+          "status": "CORRECT",
+          "confidence": 0.878,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "14/12/2026",
+          "extracted": "14/12/2026",
+          "status": "CORRECT",
+          "confidence": 0.682,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "transaction_time": {
+          "expected": "03:05 PM",
+          "extracted": "03:05 PM",
+          "status": "CORRECT",
+          "confidence": 0.859,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "freshmart.retail18@oksbi",
+          "extracted": "freshmart.retail18@oksbi",
+          "status": "CORRECT",
+          "confidence": 0.869,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "510030092694",
+          "extracted": "510030092694",
+          "status": "CORRECT",
+          "confidence": 0.635,
+          "confidence_level": "LOW",
+          "requires_manual_verification": true
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Vikram Singh",
+            "upi_id": "vikram.s@okhdfcbank",
+            "bank": "SBI XX9912"
+          },
+          "extracted": {
+            "name": "Vikram Singh",
+            "upi_id": "vikram.s@okhdfcbank",
+            "bank": "SBI XX9912"
+          },
+          "status": "CORRECT",
+          "confidence": 0.85,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Fresh Mart Supermarket",
+            "upi_id": "freshmart.retail18@oksbi",
+            "bank": "Axis Bank"
+          },
+          "extracted": {
+            "name": "Fresh Mart Supermarket",
+            "upi_id": "freshmart.retail18@oksbi",
+            "bank": "Axis Bank"
+          },
+          "status": "CORRECT",
+          "confidence": 0.85,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_19",
+      "app": "Google Pay",
+      "layout": "partial_cropped",
+      "quality_profile": "clean_hd",
+      "resolution": "540x960",
+      "font": "Tahoma",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_19.png",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 90.91,
+      "ocr_char_similarity_pct": 97.4,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": true,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": false,
+        "predicted_app": "Google Pay",
+        "predicted_status": "SUCCESS",
+        "predicted_category": "PHISHING_PAYMENT_LINK"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": false,
+        "predicted_is_fraud": true,
+        "fraud_risk_score": 0.55
+      },
+      "processing_ms": 2780.0,
+      "fields": {
+        "transaction_amount": {
+          "expected": 31250.0,
+          "extracted": 31250.0,
+          "status": "CORRECT",
+          "confidence": 0.909,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "19 Nov 2026",
+          "extracted": "19 Nov 2026",
+          "status": "CORRECT",
+          "confidence": 0.9,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "08:42 PM",
+          "extracted": "08:42 PM",
+          "status": "CORRECT",
+          "confidence": 0.89,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": null,
+          "extracted": null,
+          "status": "CORRECT",
+          "confidence": 0.0,
+          "confidence_level": "NOT_FOUND",
+          "requires_manual_verification": true
+        },
+        "transaction_id": {
+          "expected": "510030884607",
+          "extracted": "510030884607",
+          "status": "CORRECT",
+          "confidence": 0.919,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Neha Sharma",
+            "upi_id": "neha.s@okicici",
+            "bank": "HDFC Bank XX4410"
+          },
+          "extracted": {
+            "name": "Neha Sharma",
+            "upi_id": "neha.s@okicici",
+            "bank": "HDFC Bank XX4410"
+          },
+          "status": "CORRECT",
+          "confidence": 0.88,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "City Power Utility",
+            "upi_id": null,
+            "bank": "SBI"
+          },
+          "extracted": {
+            "name": "City Power Utility",
+            "upi_id": null,
+            "bank": "SBI"
+          },
+          "status": "CORRECT",
+          "confidence": 0.88,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    },
+    {
+      "id": "ch_gp_20",
+      "app": "Google Pay",
+      "layout": "standard_receipt",
+      "quality_profile": "clean_standard",
+      "resolution": "1080x1920",
+      "font": "Verdana",
+      "file_path": "challenging_dataset/screenshots/google_pay/ch_gp_20.png",
+      "status": "OK",
+      "error": null,
+      "attempts": 1,
+      "ocr_token_accuracy_pct": 91.67,
+      "ocr_char_similarity_pct": 97.62,
+      "correct_fields": 7,
+      "total_fields": 7,
+      "field_accuracy_pct": 100.0,
+      "requires_manual_verification": false,
+      "classification": {
+        "app_correct": true,
+        "status_correct": true,
+        "category_correct": true,
+        "predicted_app": "Google Pay",
+        "predicted_status": "FAILED",
+        "predicted_category": "LEGITIMATE"
+      },
+      "fraud_detection": {
+        "ground_truth_is_fraud": false,
+        "predicted_is_fraud": false,
+        "fraud_risk_score": 0.0
+      },
+      "processing_ms": 4342.9,
+      "fields": {
+        "transaction_amount": {
+          "expected": 42000.0,
+          "extracted": 42000.0,
+          "status": "CORRECT",
+          "confidence": 0.94,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_date": {
+          "expected": "03 Dec 2026",
+          "extracted": "03 Dec 2026",
+          "status": "CORRECT",
+          "confidence": 0.93,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_time": {
+          "expected": "10:15 AM",
+          "extracted": "10:15 AM",
+          "status": "CORRECT",
+          "confidence": 0.92,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "upi_id": {
+          "expected": "crossword.books20@okicici",
+          "extracted": "crossword.books20@okicici",
+          "status": "CORRECT",
+          "confidence": 0.93,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "transaction_id": {
+          "expected": "510031676520",
+          "extracted": "510031676520",
+          "status": "CORRECT",
+          "confidence": 0.95,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payer_details": {
+          "expected": {
+            "name": "Ananya Deshmukh",
+            "upi_id": "ananya.d@okaxis",
+            "bank": "Axis Bank XX4192"
+          },
+          "extracted": {
+            "name": "Ananya Deshmukh",
+            "upi_id": "ananya.d@okaxis",
+            "bank": "Axis Bank XX4192"
+          },
+          "status": "CORRECT",
+          "confidence": 0.91,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        },
+        "payee_details": {
+          "expected": {
+            "name": "Crossword Bookstore",
+            "upi_id": "crossword.books20@okicici",
+            "bank": "HDFC Bank"
+          },
+          "extracted": {
+            "name": "Crossword Bookstore",
+            "upi_id": "crossword.books20@okicici",
+            "bank": "HDFC Bank"
+          },
+          "status": "CORRECT",
+          "confidence": 0.91,
+          "confidence_level": "HIGH",
+          "requires_manual_verification": false
+        }
+      }
+    }
+  ]
+}
