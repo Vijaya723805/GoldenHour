@@ -1,7 +1,8 @@
 from datetime import datetime
 from enum import Enum
 from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from app.core.security import validate_safe_user_text
 
 
 class AssistanceStatus(str, Enum):
@@ -13,9 +14,22 @@ class AssistanceStatus(str, Enum):
 
 
 class CreateAssistanceRequest(BaseModel):
-    case_id: str
+    case_id: str = Field(..., min_length=3, max_length=100)
     victim_message: str = Field(..., min_length=5, max_length=1500)
     urgency_level: str = Field(default="HIGH")
+
+    @field_validator("victim_message")
+    @classmethod
+    def _clean_msg(cls, v: str) -> str:
+        return validate_safe_user_text(v, "Assistance message")
+
+    @field_validator("urgency_level")
+    @classmethod
+    def _check_urgency(cls, v: str) -> str:
+        val = (v or "HIGH").strip().upper()
+        if val not in ("LOW", "MEDIUM", "HIGH", "CRITICAL"):
+            raise ValueError("Invalid urgency_level. Allowed: LOW, MEDIUM, HIGH, CRITICAL.")
+        return val
 
 
 class HelperProposalRequest(BaseModel):
@@ -23,15 +37,35 @@ class HelperProposalRequest(BaseModel):
     guidance_notes: str = Field(default="", max_length=2000)
     estimated_timeline: str = Field(default="Within 2 hours", max_length=120)
 
+    @field_validator("proposed_actions")
+    @classmethod
+    def _clean_actions(cls, v: str) -> str:
+        return validate_safe_user_text(v, "Proposed actions")
+
+    @field_validator("guidance_notes")
+    @classmethod
+    def _clean_notes(cls, v: str) -> str:
+        return validate_safe_user_text(v, "Guidance notes") if v else ""
+
 
 class UpdateProgressRequest(BaseModel):
     status: AssistanceStatus
     progress_summary: Optional[str] = Field(None, max_length=1500)
     support_note: Optional[str] = Field(None, max_length=1500)
 
+    @field_validator("progress_summary", "support_note")
+    @classmethod
+    def _clean_opt_text(cls, v: Optional[str]) -> Optional[str]:
+        return validate_safe_user_text(v, "Progress note") if v else v
+
 
 class SendAssistanceMessageRequest(BaseModel):
     message_text: str = Field(..., min_length=1, max_length=2000)
+
+    @field_validator("message_text")
+    @classmethod
+    def _clean_message(cls, v: str) -> str:
+        return validate_safe_user_text(v, "Message text")
 
 
 class SupportNoteItem(BaseModel):

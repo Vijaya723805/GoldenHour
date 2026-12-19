@@ -100,7 +100,7 @@ export async function fetchDashboardCases(token?: string | null): Promise<ApiRes
       headers: getAuthHeaders(token),
       cache: "no-store",
     });
-    return await res.json();
+    return await parseApiJson<FraudCaseSummary[]>(res);
   } catch (err: any) {
     return {
       success: false,
@@ -192,7 +192,7 @@ export async function fetchCaseDetail(
       headers: getAuthHeaders(token),
       cache: "no-store",
     });
-    return await res.json();
+    return await parseApiJson<FraudCaseDetail>(res);
   } catch (err: any) {
     return {
       success: false,
@@ -410,13 +410,14 @@ export async function fetchEmergencyGuidance(): Promise<ApiResponse<EmergencyGui
   }
 }
 
-export async function uploadEvidenceFile(file: File): Promise<ApiResponse<any>> {
+export async function uploadEvidenceFile(file: File, token?: string | null): Promise<ApiResponse<any>> {
   try {
     const formData = new FormData();
     formData.append("file", file);
 
     const res = await fetch(`${API_BASE_URL}/evidence/upload`, {
       method: "POST",
+      headers: getAuthHeaders(token),
       body: formData,
     });
     return await res.json();
@@ -428,10 +429,11 @@ export async function uploadEvidenceFile(file: File): Promise<ApiResponse<any>> 
   }
 }
 
-export async function analyzeEvidence(evidenceId: string): Promise<ApiResponse<EvidenceAnalysis>> {
+export async function analyzeEvidence(evidenceId: string, token?: string | null): Promise<ApiResponse<EvidenceAnalysis>> {
   try {
     const res = await fetch(`${API_BASE_URL}/evidence/analyze/${evidenceId}`, {
       method: "POST",
+      headers: getAuthHeaders(token),
     });
     return await res.json();
   } catch (err: any) {
@@ -442,19 +444,22 @@ export async function analyzeEvidence(evidenceId: string): Promise<ApiResponse<E
   }
 }
 
-export async function createComplaintDraft(payload: {
-  victim_name?: string;
-  victim_phone?: string;
-  victim_email?: string;
-  victim_bank_name?: string;
-  category?: string;
-  incident_description?: string;
-  transaction?: any;
-}): Promise<ApiResponse<FraudReport>> {
+export async function createComplaintDraft(
+  payload: {
+    victim_name?: string;
+    victim_phone?: string;
+    victim_email?: string;
+    victim_bank_name?: string;
+    category?: string;
+    incident_description?: string;
+    transaction?: any;
+  },
+  token?: string | null
+): Promise<ApiResponse<FraudReport>> {
   try {
     const res = await fetch(`${API_BASE_URL}/fraud-report/draft`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
       body: JSON.stringify({
         victim_name: payload.victim_name || "Citizen Complainant",
         victim_phone: payload.victim_phone || "Not provided",
@@ -582,12 +587,13 @@ export async function sendAssistantChat(
 
 export async function translateAssistantHistory(
   messages: Array<Record<string, any>>,
-  targetLanguage: AssistantLanguage
+  targetLanguage: AssistantLanguage,
+  token?: string | null
 ): Promise<ApiResponse<TranslateHistoryResponse>> {
   try {
     const res = await fetch(`${API_BASE_URL}/assistant/translate-history`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...getAuthHeaders(token) },
       body: JSON.stringify({
         messages,
         target_language: targetLanguage,
@@ -615,10 +621,14 @@ export async function fetchAssistantTopics(): Promise<ApiResponse<Record<string,
 }
 
 export async function fetchAssistantContextPreview(
-  caseId: string
+  caseId: string,
+  token?: string | null
 ): Promise<ApiResponse<Record<string, any>>> {
   try {
-    const res = await fetch(`${API_BASE_URL}/assistant/context-preview/${caseId}`, { cache: "no-store" });
+    const res = await fetch(`${API_BASE_URL}/assistant/context-preview/${caseId}`, {
+      headers: getAuthHeaders(token),
+      cache: "no-store",
+    });
     return await res.json();
   } catch (err: any) {
     return {
@@ -759,7 +769,7 @@ export async function fetchCaseTracking(
       headers: getAuthHeaders(token),
       cache: "no-store",
     });
-    return await res.json();
+    return await parseApiJson<CaseTrackingDetail>(res);
   } catch (err: any) {
     return {
       success: false,
@@ -777,7 +787,7 @@ export async function fetchEmergencyDashboard(
       headers: getAuthHeaders(token),
       cache: "no-store",
     });
-    return await res.json();
+    return await parseApiJson<EmergencyDashboardData>(res);
   } catch (err: any) {
     return {
       success: false,
@@ -800,7 +810,7 @@ export async function updateReferenceNumbers(
       },
       body: JSON.stringify(payload),
     });
-    return await res.json();
+    return await parseApiJson<CaseTrackingDetail>(res);
   } catch (err: any) {
     return {
       success: false,
@@ -823,7 +833,7 @@ export async function updateCaseTrackingStatus(
       },
       body: JSON.stringify(payload),
     });
-    return await res.json();
+    return await parseApiJson<CaseTrackingDetail>(res);
   } catch (err: any) {
     return {
       success: false,
@@ -846,7 +856,7 @@ export async function addFollowUpNote(
       },
       body: JSON.stringify(payload),
     });
-    return await res.json();
+    return await parseApiJson<CaseTrackingDetail>(res);
   } catch (err: any) {
     return {
       success: false,
@@ -1116,6 +1126,7 @@ async function parseApiJson<T>(res: Response): Promise<ApiResponse<T>> {
   if (!res.ok) {
     return {
       success: false,
+      status: res.status,
       error: { message: data?.detail || data?.error?.message || `HTTP ${res.status}` },
     };
   }
@@ -1565,6 +1576,35 @@ export async function fetchAdminAssistance(
     return parseApiJson<AssistanceRequestDetail[]>(res);
   } catch (err: any) {
     return { success: false, error: { message: err?.message || "Failed to load assistance requests." } };
+  }
+}
+
+export async function fetchAdminAuditLogs(
+  params: {
+    action?: string;
+    result?: string;
+    actor_role?: string;
+    search?: string;
+    page?: number;
+    page_size?: number;
+  },
+  token?: string | null
+): Promise<ApiResponse<import("@/types").AuditLogListResponse>> {
+  try {
+    const qs = new URLSearchParams();
+    if (params.action && params.action !== "ALL") qs.set("action", params.action);
+    if (params.result && params.result !== "ALL") qs.set("result", params.result);
+    if (params.actor_role && params.actor_role !== "ALL") qs.set("actor_role", params.actor_role);
+    if (params.search?.trim()) qs.set("search", params.search.trim());
+    qs.set("page", String(params.page || 1));
+    qs.set("page_size", String(params.page_size || 20));
+    const res = await fetch(`${API_BASE_URL}/admin/audit-logs?${qs.toString()}`, {
+      headers: getAuthHeaders(token),
+      cache: "no-store",
+    });
+    return parseApiJson<import("@/types").AuditLogListResponse>(res);
+  } catch (err: any) {
+    return { success: false, error: { message: err?.message || "Failed to load security audit logs." } };
   }
 }
 

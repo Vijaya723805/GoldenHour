@@ -62,7 +62,7 @@ export default function CaseTrackingPage() {
   const params = useParams();
   const router = useRouter();
   const caseId = params?.caseId as string;
-  const { token } = useAuth();
+  const { token, isLoading: isAuthLoading } = useAuth();
   const { language, t, formatCurrency, formatDateTime } = useLanguage();
 
   const [activeTab, setActiveTab] = useState<"checklist" | "timeline" | "references" | "notes" | "documents" | "links" | "assistance">("checklist");
@@ -75,6 +75,7 @@ export default function CaseTrackingPage() {
   const [chatInput, setChatInput] = useState("");
   const [isSendingChat, setIsSendingChat] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<{ status?: number; message: string } | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Form states for Reference Numbers
@@ -249,8 +250,14 @@ export default function CaseTrackingPage() {
   };
 
   const loadCaseData = async () => {
-    if (!caseId) return;
+    if (!caseId || isAuthLoading) return;
+    if (!token) {
+      setLoadError({ status: 401, message: "Your session has expired or is missing. Please sign in again." });
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
+    setLoadError(null);
     try {
       const [trackRes, dashRes, asstRes] = await Promise.all([
         fetchCaseTracking(caseId, token),
@@ -266,6 +273,12 @@ export default function CaseTrackingPage() {
         setPoliceRefInput(trackRes.data.police_station_ref || "");
         setConfirmNcrp(trackRes.data.ncrp_submission_confirmed || false);
         setConfirmBank(trackRes.data.bank_submission_confirmed || false);
+      } else {
+        setTracking(null);
+        setLoadError({
+          status: trackRes.status,
+          message: trackRes.error?.message || "Failed to load case details.",
+        });
       }
       if (dashRes.success && dashRes.data) {
         setDashboardData(dashRes.data);
@@ -273,14 +286,19 @@ export default function CaseTrackingPage() {
       if (asstRes.success && asstRes.data) {
         setAssistanceRequests(asstRes.data);
       }
+    } catch (err: any) {
+      setTracking(null);
+      setLoadError({ message: err?.message || "Unable to connect to GoldenHour backend." });
     } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    loadCaseData();
-  }, [caseId, token]);
+    if (!isAuthLoading) {
+      loadCaseData();
+    }
+  }, [caseId, token, isAuthLoading]);
 
   const showNotification = (type: "success" | "error", text: string) => {
     setFeedbackMessage({ type, text });
@@ -400,7 +418,7 @@ export default function CaseTrackingPage() {
     return <Badge variant="gold">{t(`status.${status}`, status.replace(/_/g, " "))}</Badge>;
   };
 
-  if (isLoading && !tracking) {
+  if (isAuthLoading || (isLoading && !tracking)) {
     return (
       <div className="p-16 text-center space-y-4">
         <div className="w-10 h-10 mx-auto rounded-full border-2 border-[#172F4D] border-t-transparent animate-spin" />
@@ -410,14 +428,36 @@ export default function CaseTrackingPage() {
   }
 
   if (!tracking) {
+    const errStatus = loadError?.status;
+    const isForbidden = errStatus === 403;
+    const isNotFound = errStatus === 404;
+    const errorTitle = isForbidden
+      ? "Access Denied"
+      : isNotFound || !loadError
+      ? "Case Not Found"
+      : "Unable to Load Case";
+    const errorDesc = isForbidden
+      ? loadError?.message || "You do not have permission to view this fraud case."
+      : isNotFound || !loadError
+      ? "The requested case could not be located in your profile."
+      : loadError.message;
+
     return (
       <div className="p-12 text-center space-y-4 max-w-lg mx-auto bg-white rounded-2xl border border-[#DCE7F0] shadow-card">
         <AlertCircle className="w-12 h-12 text-red-600 mx-auto" />
-        <h2 className="text-xl font-bold text-[#172F4D]">Case Not Found</h2>
-        <p className="text-xs text-[#71849A]">The requested case could not be located in your profile.</p>
-        <Link href="/dashboard/cases">
-          <Button variant="secondary" size="sm">{t("cases.back_to_cases", "Back to My Cases")}</Button>
-        </Link>
+        <h2 className="text-xl font-bold text-[#172F4D]">{errorTitle}</h2>
+        <p className="text-xs text-[#71849A]">{errorDesc}</p>
+        <div className="flex items-center justify-center gap-2 pt-1">
+          {!isForbidden && !isNotFound && (
+            <Button variant="primary" size="sm" onClick={loadCaseData} className="bg-[#172F4D] text-white">
+              <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+              Retry
+            </Button>
+          )}
+          <Link href="/dashboard/cases">
+            <Button variant="secondary" size="sm">{t("cases.back_to_cases", "Back to My Cases")}</Button>
+          </Link>
+        </div>
       </div>
     );
   }

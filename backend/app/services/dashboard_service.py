@@ -172,13 +172,13 @@ class DashboardService:
             print(f"[DashboardService] Could not load persisted cases: {e}")
 
     def _database_client(self):
+        if not db_manager.is_connected:
+            return None
         if db_manager.admin_client is not None:
             return db_manager.admin_client
-        if db_manager.is_connected:
-            raise RuntimeError(
-                "SUPABASE_SERVICE_ROLE_KEY is required for case database persistence."
-            )
-        return None
+        raise RuntimeError(
+            "SUPABASE_SERVICE_ROLE_KEY is required for case database persistence."
+        )
 
     @staticmethod
     def _timestamp_string(value: Optional[datetime]) -> Optional[str]:
@@ -570,6 +570,23 @@ class DashboardService:
         user_cases.sort(key=lambda c: c.created_at, reverse=True)
         return user_cases[:limit]
 
+    def case_exists(self, case_id: str) -> bool:
+        client = self._database_client()
+        if client is not None:
+            try:
+                res = (
+                    client.table("fraud_cases")
+                    .select("id")
+                    .eq("id", case_id)
+                    .limit(1)
+                    .execute()
+                )
+                if res.data:
+                    return True
+            except Exception:
+                pass
+        return case_id in self._cases
+
     def get_case_detail(self, case_id: str, victim_id: str) -> Optional[FraudCaseDetail]:
         client = self._database_client()
         if client is not None:
@@ -589,8 +606,8 @@ class DashboardService:
         case = self._cases.get(case_id)
         if not case:
             return None
-        # Verify ownership (or allow demo)
-        if case.victim_id != victim_id and victim_id != "user_demo_772":
+        # Strict ownership isolation across all accounts
+        if case.victim_id != victim_id:
             return None
         self._refresh_golden_hour(case)
         # Sync latest evidence items

@@ -1,7 +1,7 @@
 import json
 import smtplib
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -14,6 +14,20 @@ from app.schemas.case_tracking import ReminderNotification, TimelineEvent
 REMINDERS_STORE_FILE = (
     Path(__file__).resolve().parent.parent.parent / "uploads" / "reminders_store.json"
 )
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _ensure_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    if isinstance(dt, str):
+        dt = datetime.fromisoformat(dt.replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        return dt.astimezone(timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 class ReminderService:
@@ -52,7 +66,7 @@ class ReminderService:
                     for it in items:
                         for dt_field in ("due_at", "sent_at", "acknowledged_at"):
                             if isinstance(it.get(dt_field), str):
-                                it[dt_field] = datetime.fromisoformat(it[dt_field])
+                                it[dt_field] = _ensure_utc(datetime.fromisoformat(it[dt_field].replace("Z", "+00:00")))
                         loaded.append(ReminderNotification(**it))
                     self._reminders_by_case[cid] = loaded
         except Exception as e:
@@ -114,7 +128,7 @@ class ReminderService:
         for rem in items:
             if rem.id == reminder_id:
                 rem.acknowledged = True
-                rem.acknowledged_at = datetime.now()
+                rem.acknowledged_at = _utcnow()
                 self._save_to_disk()
                 return rem
         raise ValueError(f"Reminder '{reminder_id}' not found for case '{case_id}'.")
@@ -131,7 +145,7 @@ class ReminderService:
         exceeded `due_at` (30 minutes from started_at) and has not yet had a reminder
         dispatched, creates and persists a ReminderNotification and logs to timeline.
         """
-        now = datetime.now()
+        now = _utcnow()
         sla_mins = sla_minutes or settings.STEP_REMINDER_MINUTES
         newly_sent: List[ReminderNotification] = []
 
@@ -141,16 +155,18 @@ class ReminderService:
                 continue
 
             # Only evaluate steps that have actually started (the active step and any unlocked step)
-            if item.started_at is None:
+            started_at = _ensure_utc(item.started_at)
+            if started_at is None:
                 continue
+            item.started_at = started_at
 
-            due_at = item.due_at or (item.started_at + timedelta(minutes=sla_mins))
+            due_at = _ensure_utc(item.due_at) or (started_at + timedelta(minutes=sla_mins))
             item.due_at = due_at
 
             if now >= due_at and not item.reminder_sent:
                 overdue_seconds = int((now - due_at).total_seconds())
                 minutes_overdue = max(1, overdue_seconds // 60) if overdue_seconds >= 60 else 0
-                elapsed_total_mins = max(sla_mins, int((now - item.started_at).total_seconds() // 60))
+                elapsed_total_mins = max(sla_mins, int((now - started_at).total_seconds() // 60))
 
                 subject = (
                     f"[GoldenHour Urgent Reminder] Step {item.step_order} overdue ({elapsed_total_mins}m elapsed) "

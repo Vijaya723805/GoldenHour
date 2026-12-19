@@ -1,8 +1,9 @@
 import asyncio
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.core.exceptions import (
     GoldenHourException, 
@@ -84,6 +85,21 @@ app.add_middleware(
 # Register Custom Exception Handlers
 app.add_exception_handler(GoldenHourException, goldenhour_exception_handler)
 app.add_exception_handler(RequestValidationError, validation_exception_handler)
+
+
+@app.exception_handler(Exception)
+async def sanitized_unhandled_exception_handler(request: Request, exc: Exception):
+    """Prevents unhandled errors from leaking stack traces, credentials, or internal paths."""
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={
+            "success": False,
+            "error": {
+                "message": "An unexpected internal error occurred. Please retry or contact support.",
+                "type": "InternalServerError",
+            },
+        },
+    )
 
 # Include API v1 Router
 app.include_router(api_router, prefix=settings.API_V1_STR)

@@ -25,6 +25,7 @@ export type AdminSection =
   | "cases"
   | "helpers"
   | "assistance"
+  | "audit"
   | "settings";
 
 interface AdminOverviewSectionProps {
