@@ -29,6 +29,7 @@ import {
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { VoiceReader } from "@/components/ui/voice-reader";
 import { GoldenHourTimer } from "@/components/dashboard/golden-hour-timer";
 import { parseExtractedDateTimeToLocalInput, localInputToUtcIso } from "@/lib/datetime";
 import { useAuth } from "@/context/auth-context";
@@ -848,6 +849,18 @@ export default function ReportFraudPage() {
           {/* STEP 2: EXTRACTED INCIDENT DETAILS (AUTO-FILLED BY AI) */}
           {intakeResult && (
             <div className="space-y-6 animate-fadeIn">
+              <div className="p-3.5 rounded-xl bg-white border border-[#DCE7F0] flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+                <span className="text-xs font-semibold text-[#172F4D]">
+                  {t("tts.listen_extraction", "Listen to Extracted Fraud Summary")}
+                </span>
+                <VoiceReader
+                  compact
+                  label={t("tts.play", "Listen")}
+                  text={`${intakeResult.incident_title}. ${intakeResult.incident_description}. ${
+                    confirmedUtr ? `UTR: ${confirmedUtr}. ` : ""
+                  }${confirmedVpa ? `Beneficiary VPA: ${confirmedVpa}.` : ""}`}
+                />
+              </div>
               {/* Conflict Warnings Banner */}
               {intakeResult.conflict_warnings && intakeResult.conflict_warnings.length > 0 && (
                 <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs sm:text-sm flex items-start gap-3">

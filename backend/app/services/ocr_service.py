@@ -238,10 +238,29 @@ class OCRService:
         extracted_text = ""
         engine_used = "none"
 
-        # 1. Try RapidOCR (PaddleOCR ONNX engine - fast, lightweight, accurate)
+        # 1. Try RapidOCR (PaddleOCR ONNX engine) with in-memory max-dim capping for <5s mobile throughput
         if self.rapid_engine:
             try:
-                res, _ = self.rapid_engine(file_path)
+                ocr_input: Any = file_path
+                try:
+                    import numpy as np
+
+                    with Image.open(file_path) as raw_img:
+                        img = ImageOps.exif_transpose(raw_img) or raw_img
+                        if img.mode != "RGB":
+                            img = img.convert("RGB")
+                        max_dim = max(img.size)
+                        if max_dim > 1600:
+                            scale = 1600.0 / max_dim
+                            img = img.resize(
+                                (max(1, int(img.width * scale)), max(1, int(img.height * scale))),
+                                Image.Resampling.BILINEAR,
+                            )
+                        ocr_input = np.array(img)
+                except Exception:
+                    ocr_input = file_path
+
+                res, _ = self.rapid_engine(ocr_input)
                 lines = []
                 if res:
                     for item in res:

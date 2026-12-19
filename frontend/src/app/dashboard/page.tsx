@@ -18,6 +18,7 @@ import {
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { VoiceReader } from "@/components/ui/voice-reader";
 import { useAuth } from "@/context/auth-context";
 import { useLanguage } from "@/context/language-context";
 import { fetchDashboardStats, fetchDashboardCases, confirmCaseDetails, fetchAwarenessAlerts } from "@/lib/api-client";
@@ -241,18 +242,25 @@ export default function DashboardPage() {
       {awarenessAlerts.length > 0 && (
         <Card className="border-amber-200 bg-amber-50/60 shadow-card">
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <AlertOctagon className="w-4 h-4 text-amber-700" />
                 <CardTitle className="text-sm font-bold text-[#172F4D]">
                   Active Fraud Pattern Awareness Alerts (R3)
                 </CardTitle>
               </div>
-              <Badge variant="gold" className="text-[10px]">
-                {awarenessAlerts.length} Active Alert{awarenessAlerts.length > 1 ? "s" : ""}
-              </Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                <VoiceReader
+                  compact
+                  label={t("tts.listen_alerts", "Listen")}
+                  text={awarenessAlerts.map((a) => `${a.title}. ${a.recommended_action}`).join(" ")}
+                />
+                <Badge variant="gold" className="text-[10px]">
+                  {awarenessAlerts.length} Active Alert{awarenessAlerts.length > 1 ? "s" : ""}
+                </Badge>
+              </div>
             </div>
-            <CardDescription className="text-xs text-[#71849A]">
+            <CardDescription className="text-xs text-[#4E6278]">
               Live alerts generated from repeated fraud patterns detected across GoldenHour reports.
             </CardDescription>
           </CardHeader>
@@ -296,15 +304,15 @@ export default function DashboardPage() {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0 w-full md:w-auto">
-          <Link href="/dashboard/assistant" className="w-full md:w-auto">
-            <Button variant="outline" size="sm" className="w-full md:w-auto text-xs gap-1.5">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 w-full md:w-auto">
+          <Link href="/dashboard/assistant" className="flex-1 sm:flex-initial">
+            <Button variant="outline" size="sm" className="w-full sm:w-auto text-xs gap-1.5">
               <Bot className="w-3.5 h-3.5" />
               {t("dash.open_assistant", "Open Assistant")}
             </Button>
           </Link>
-          <Link href="/dashboard/emergency" className="w-full md:w-auto">
-            <Button variant="secondary" size="sm" className="w-full md:w-auto text-xs">
+          <Link href="/dashboard/emergency" className="flex-1 sm:flex-initial">
+            <Button variant="secondary" size="sm" className="w-full sm:w-auto text-xs">
               {t("dash.checklist_links", "Checklist & Links")}
             </Button>
           </Link>

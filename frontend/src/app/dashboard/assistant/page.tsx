@@ -29,7 +29,9 @@ import {
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { VoiceReader } from "@/components/ui/voice-reader";
 import { useAuth } from "@/context/auth-context";
+import { useLanguage } from "@/context/language-context";
 import { useSeniorMode } from "@/context/senior-mode-context";
 import { 
   AssistantLanguage, 
@@ -85,9 +87,8 @@ const STATIC_SUGGESTED_QUESTIONS: Record<AssistantLanguage, string[]> = {
 
 export default function AssistantPage() {
   const { user, token } = useAuth();
-  
+  const { language, setLanguage, t } = useLanguage();
   const { seniorMode, toggleSeniorMode, setSeniorMode } = useSeniorMode();
-  const [language, setLanguage] = useState<AssistantLanguage>("en");
   const [useCaseContext, setUseCaseContext] = useState(false);
   const [activeCaseId, setActiveCaseId] = useState<string | null>(null);
   const [userCases, setUserCases] = useState<FraudCaseSummary[]>([]);
@@ -106,12 +107,13 @@ export default function AssistantPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<any>(null);
 
-  // Initialize from LocalStorage or Defaults
+  // Initialize from LocalStorage or Global LanguageContext
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const savedLang = localStorage.getItem("goldenhour_chat_lang") as AssistantLanguage;
-      if (savedLang && ["en", "te", "hi"].includes(savedLang)) {
-        setLanguage(savedLang);
+      const globalLang = (localStorage.getItem("goldenhour_lang") as AssistantLanguage) || language;
+      const activeLang = ["en", "te", "hi"].includes(globalLang) ? globalLang : "en";
+      if (activeLang !== language) {
+        setLanguage(activeLang);
       }
 
       const savedSenior = localStorage.getItem("goldenhour_senior_mode");
@@ -126,13 +128,13 @@ export default function AssistantPage() {
           if (Array.isArray(parsed) && parsed.length > 0) {
             setMessages(parsed);
           } else {
-            setMessages([getWelcomeMessage(savedLang || "en", savedSenior === "true")]);
+            setMessages([getWelcomeMessage(activeLang, savedSenior === "true")]);
           }
         } catch {
-          setMessages([getWelcomeMessage(savedLang || "en", savedSenior === "true")]);
+          setMessages([getWelcomeMessage(activeLang, savedSenior === "true")]);
         }
       } else {
-        setMessages([getWelcomeMessage(savedLang || "en", savedSenior === "true")]);
+        setMessages([getWelcomeMessage(activeLang, savedSenior === "true")]);
       }
 
       const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -212,13 +214,10 @@ export default function AssistantPage() {
     }
   }
 
-  // Language Switcher Handler: Translates Visible History and Preserves Context
+  // Language Switcher Handler: Translates Visible History and Preserves Global Language
   const handleLanguageChange = async (newLang: AssistantLanguage) => {
     if (newLang === language) return;
     setLanguage(newLang);
-    if (typeof window !== "undefined") {
-      localStorage.setItem("goldenhour_chat_lang", newLang);
-    }
 
     if (messages.length === 0) {
       setMessages([getWelcomeMessage(newLang, seniorMode)]);
@@ -601,21 +600,7 @@ export default function AssistantPage() {
                     <span className="font-mono">{m.timestamp}</span>
 
                     {m.role === "assistant" && (
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => toggleSpeak(m.id, m.content)}
-                          className={`p-1 rounded hover:bg-white transition-colors ${
-                            isSpeaking === m.id ? "text-[#172F4D] font-bold" : "text-[#71849A] hover:text-[#172F4D]"
-                          }`}
-                          title="Read out loud (Text-to-Speech)"
-                        >
-                          {isSpeaking === m.id ? (
-                            <VolumeX className="w-3.5 h-3.5 text-[#172F4D] animate-pulse" />
-                          ) : (
-                            <Volume2 className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      </div>
+                      <VoiceReader compact text={m.content} />
                     )}
                   </div>
                 </div>

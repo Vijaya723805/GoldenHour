@@ -22,35 +22,35 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-40 w-full backdrop-blur-xl bg-white/95 border-b border-[#DCE7F0] shadow-card">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-3 group">
-          <div className="w-10 h-10 rounded-xl bg-[#172F4D] flex items-center justify-center shadow-card group-hover:scale-105 transition-transform">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-h-16 py-2 flex flex-wrap items-center justify-between gap-2">
+        <Link href="/" className="flex items-center gap-2 sm:gap-3 group min-w-0">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#172F4D] flex items-center justify-center shadow-card group-hover:scale-105 transition-transform shrink-0">
             <Shield className="w-5 h-5 text-white" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xl font-bold tracking-tight text-[#172F4D] transition-colors">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <span className="text-lg sm:text-xl font-bold tracking-tight text-[#172F4D] transition-colors truncate">
                 {t("nav.app_title", "GoldenHour")}
               </span>
-              <Badge variant="gold" className="text-[10px] py-0 px-2 font-bold bg-[#E1F1FB] text-[#172F4D] border-[#DCE7F0]">
+              <Badge variant="gold" className="hidden sm:inline-flex text-[10px] py-0 px-2 font-bold bg-[#E1F1FB] text-[#172F4D] border-[#DCE7F0]">
                 {t("nav.badge_fintech", "Fintech Shield")}
               </Badge>
             </div>
-            <p className="text-[11px] text-[#71849A] font-mono tracking-tight hidden sm:block">
+            <p className="text-[11px] text-[#4E6278] font-mono tracking-tight hidden sm:block">
               {t("nav.app_subtitle", "UPI Cybercrime Emergency Response & Lien System")}
             </p>
           </div>
         </Link>
 
-        <nav className="flex items-center gap-3">
+        <nav className="flex flex-wrap items-center gap-1.5 sm:gap-3" aria-label="Primary navigation">
           {/* Language Selector */}
-          <div className="flex items-center gap-1.5 bg-[#F1F6FB] border border-[#DCE7F0] rounded-xl px-2.5 py-1.5 text-xs text-[#172F4D] shadow-card">
-            <Globe className="w-4 h-4 text-[#172F4D]" />
+          <div className="flex items-center gap-1 bg-[#F1F6FB] border border-[#DCE7F0] rounded-xl px-2 py-1.5 text-xs text-[#172F4D] shadow-card">
+            <Globe className="w-3.5 h-3.5 text-[#172F4D] shrink-0" aria-hidden="true" />
             <select
               value={language}
               onChange={(e) => setLanguage(e.target.value as Language)}
               aria-label="Language selection"
-              className="bg-transparent text-[#172F4D] text-xs focus:outline-none cursor-pointer font-medium"
+              className="bg-transparent text-[#172F4D] text-xs focus:outline-none cursor-pointer font-medium max-w-[78px] sm:max-w-none"
             >
               <option value="en" className="bg-white text-[#172F4D]">English</option>
               <option value="te" className="bg-white text-[#172F4D]">తెలుగు (Telugu)</option>
@@ -62,13 +62,13 @@ export function Header() {
           <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] text-xs text-[#172F4D]">
             <Activity className="w-3.5 h-3.5 text-[#172F4D]" />
             {apiOnline === null ? (
-              <span className="text-[#71849A]">{t("nav.verifying", "Verifying...")}</span>
+              <span className="text-[#4E6278]">{t("nav.verifying", "Verifying...")}</span>
             ) : apiOnline ? (
               <span className="text-emerald-700 font-semibold flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> {t("nav.systems_online", "Systems Online")}
               </span>
             ) : (
-              <span className="text-amber-700 font-semibold flex items-center gap-1.5">
+              <span className="text-amber-800 font-semibold flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-amber-500"></span> {t("nav.standalone_mode", "Standalone Mode")}
               </span>
             )}
@@ -87,25 +87,25 @@ export function Header() {
           {isAuthenticated ? (
             <Link
               href="/dashboard"
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#172F4D] text-white text-xs font-bold hover:bg-[#1D3B60] shadow-card transition-all"
+              className="flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#172F4D] text-white text-xs font-bold hover:bg-[#1D3B60] shadow-card transition-all"
             >
               <LayoutDashboard className="w-4 h-4" />
               <span>{t("nav.dashboard", "Dashboard")}</span>
             </Link>
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <Link
                 href="/login"
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F1F6FB] hover:bg-[#E1F1FB] text-[#172F4D] text-xs font-semibold border border-[#DCE7F0] transition-colors"
+                className="flex items-center gap-1 px-2.5 sm:px-3.5 py-2 rounded-xl bg-[#F1F6FB] hover:bg-[#E1F1FB] text-[#172F4D] text-xs font-semibold border border-[#DCE7F0] transition-colors"
               >
-                <LogIn className="w-4 h-4 text-[#172F4D]" />
+                <LogIn className="w-3.5 h-3.5 text-[#172F4D]" />
                 <span>{t("auth.sign_in", "Sign In")}</span>
               </Link>
               <Link
                 href="/register"
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#172F4D] text-white text-xs font-bold hover:bg-[#1D3B60] shadow-card transition-all"
+                className="flex items-center gap-1 px-2.5 sm:px-4 py-2 rounded-xl bg-[#172F4D] text-white text-xs font-bold hover:bg-[#1D3B60] shadow-card transition-all"
               >
-                <span>{t("auth.sign_up", "Register Free")}</span>
+                <span>{t("auth.sign_up", "Register")}</span>
               </Link>
             </div>
           )}

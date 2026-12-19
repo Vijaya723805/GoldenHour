@@ -28,6 +28,7 @@ import {
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { LanguageSelector } from "@/components/ui/language-selector";
 import { useAuth } from "@/context/auth-context";
 import { useLanguage } from "@/context/language-context";
 import {
@@ -64,7 +65,7 @@ type HelperSection =
 
 export default function HelperDashboardPage() {
   const { user, token, logout } = useAuth();
-  const { formatCurrency, formatDateTime } = useLanguage();
+  const { t, formatCurrency, formatDateTime } = useLanguage();
   const router = useRouter();
 
   const [activeSection, setActiveSection] = useState<HelperSection>("dashboard");
@@ -299,44 +300,44 @@ export default function HelperDashboardPage() {
     badge?: number;
     badgeTone?: "navy" | "amber";
   }> = [
-    { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { id: "dashboard", label: t("helper.nav_dashboard", "Dashboard"), icon: LayoutDashboard },
     {
       id: "incoming",
-      label: "Incoming Requests",
+      label: t("helper.nav_incoming", "Incoming Requests"),
       icon: Inbox,
       badge: pendingRequests.length,
       badgeTone: pendingRequests.length > 0 ? "amber" : "navy",
     },
     {
       id: "accepted",
-      label: "My Accepted Cases",
+      label: t("helper.nav_accepted", "My Accepted Cases"),
       icon: Briefcase,
       badge: acceptedActiveRequests.length,
       badgeTone: "navy",
     },
     {
       id: "proposals",
-      label: "Action Proposals",
+      label: t("helper.nav_proposals", "Action Proposals"),
       icon: ClipboardList,
       badge: allAssignedRequests.reduce((acc, r) => acc + r.proposals.length, 0),
       badgeTone: "navy",
     },
-    { id: "progress", label: "Progress Tracking", icon: Activity },
+    { id: "progress", label: t("helper.nav_progress", "Progress Tracking"), icon: Activity },
     {
       id: "completed",
-      label: "Completed Cases",
+      label: t("helper.nav_completed", "Completed Cases"),
       icon: CheckSquare,
       badge: completedRequests.length,
       badgeTone: "navy",
     },
     {
       id: "notifications",
-      label: "Notifications",
+      label: t("helper.nav_notifications", "Notifications"),
       icon: Bell,
       badge: notifications.length,
       badgeTone: notifications.length > 0 ? "amber" : "navy",
     },
-    { id: "profile", label: "Profile and Settings", icon: Settings },
+    { id: "profile", label: t("helper.nav_profile", "Profile and Settings"), icon: Settings },
   ];
 
   const sectionMeta: Record<HelperSection, { title: string; subtitle: string }> = {
@@ -638,16 +639,19 @@ export default function HelperDashboardPage() {
             </div>
           </div>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => loadData(selectedReq?.id, true)}
-            isLoading={isLoading}
-            className="text-xs border-[#DCE7F0] bg-white text-[#172F4D] self-start sm:self-center"
-          >
-            <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
-            Refresh Queue
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+            <LanguageSelector compact />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => loadData(selectedReq?.id, true)}
+              isLoading={isLoading}
+              className="text-xs border-[#DCE7F0] bg-white text-[#172F4D]"
+            >
+              <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+              {t("helper.refresh_queue", "Refresh Queue")}
+            </Button>
+          </div>
         </header>
 
         <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6 pb-12">
