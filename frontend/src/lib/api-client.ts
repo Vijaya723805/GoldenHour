@@ -29,7 +29,10 @@ import {
   OfficialLinkItem,
   AddNotePayload,
   UpdateReferenceNumbersPayload,
-  UpdateTrackingStatusPayload
+  UpdateTrackingStatusPayload,
+  BankEmailDraft,
+  ReminderNotification,
+  ReminderSummaryResponse
 } from "@/types";
 
 const getApiBaseUrl = (): string => {
@@ -859,11 +862,157 @@ export async function toggleChecklistItem(
       },
       body: JSON.stringify({ is_completed: isCompleted }),
     });
-    return await res.json();
+    const json = await res.json();
+    if (!res.ok) {
+      return {
+        success: false,
+        error: { message: json.detail || json.error?.message || `HTTP ${res.status}` },
+      };
+    }
+    return json;
   } catch (err: any) {
     return {
       success: false,
       error: { message: err.message || "Failed to toggle checklist item" },
+    };
+  }
+}
+
+export async function fetchBankEmailDraft(
+  caseId: string,
+  token?: string | null
+): Promise<ApiResponse<BankEmailDraft>> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/tracking/cases/${caseId}/bank-email-draft`, {
+      headers: getAuthHeaders(token),
+      cache: "no-store",
+    });
+    return await res.json();
+  } catch (err: any) {
+    return {
+      success: false,
+      error: { message: err.message || "Failed to draft bank alert email" },
+    };
+  }
+}
+
+export async function sendOrConfirmBankEmail(
+  caseId: string,
+  payload: {
+    to_email?: string;
+    subject?: string;
+    body?: string;
+    send_via_smtp?: boolean;
+    auto_complete_bank_step?: boolean;
+  },
+  token?: string | null
+): Promise<ApiResponse<{ draft: BankEmailDraft; tracking: CaseTrackingDetail; delivery_message: string }>> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/tracking/cases/${caseId}/bank-email-draft/send`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getAuthHeaders(token),
+      },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      return {
+        success: false,
+        error: { message: json.detail || json.error?.message || `HTTP ${res.status}` },
+      };
+    }
+    return json;
+  } catch (err: any) {
+    return {
+      success: false,
+      error: { message: err.message || "Failed to confirm/send bank alert email" },
+    };
+  }
+}
+
+export async function fetchCaseReminders(
+  caseId: string,
+  token?: string | null
+): Promise<ApiResponse<ReminderSummaryResponse>> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/tracking/cases/${caseId}/reminders`, {
+      headers: getAuthHeaders(token),
+      cache: "no-store",
+    });
+    return await res.json();
+  } catch (err: any) {
+    return {
+      success: false,
+      error: { message: err.message || "Failed to load step SLA reminders" },
+    };
+  }
+}
+
+export async function checkCaseReminders(
+  caseId: string,
+  token?: string | null
+): Promise<ApiResponse<ReminderSummaryResponse>> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/tracking/cases/${caseId}/reminders/check`, {
+      method: "POST",
+      headers: getAuthHeaders(token),
+    });
+    return await res.json();
+  } catch (err: any) {
+    return {
+      success: false,
+      error: { message: err.message || "Failed to run 30-min SLA check" },
+    };
+  }
+}
+
+export async function acknowledgeReminder(
+  caseId: string,
+  reminderId: string,
+  token?: string | null
+): Promise<ApiResponse<ReminderNotification>> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/tracking/cases/${caseId}/reminders/${reminderId}/acknowledge`, {
+      method: "POST",
+      headers: getAuthHeaders(token),
+    });
+    return await res.json();
+  } catch (err: any) {
+    return {
+      success: false,
+      error: { message: err.message || "Failed to acknowledge reminder" },
+    };
+  }
+}
+
+export async function demoAdvanceReminderClock(
+  caseId: string,
+  minutes: number = 31,
+  token?: string | null
+): Promise<ApiResponse<ReminderSummaryResponse>> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/tracking/cases/${caseId}/reminders/demo-advance-clock`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getAuthHeaders(token),
+      },
+      body: JSON.stringify({ minutes }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      return {
+        success: false,
+        error: { message: json.detail || json.error?.message || `HTTP ${res.status}` },
+      };
+    }
+    return json;
+  } catch (err: any) {
+    return {
+      success: false,
+      error: { message: err.message || "Failed to simulate elapsed SLA time" },
     };
   }
 }
