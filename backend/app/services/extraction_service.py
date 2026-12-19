@@ -343,6 +343,8 @@ class ExtractionService:
         date_match = tx.get("transaction_date")
         time_match = tx.get("transaction_time")
         sender_vpa = tx.get("sender_upi_id")
+        sender_name = tx.get("sender_name")
+        sender_bank = tx.get("sender_bank")
         beneficiary_vpa = tx.get("beneficiary_upi_id")
         beneficiary_name = tx.get("beneficiary_name")
         beneficiary_bank = tx.get("beneficiary_bank")
@@ -350,6 +352,7 @@ class ExtractionService:
         if app_used == "UPI":
             app_used = None
         phone_match = analysis.get("fraudster_phone")
+        fc_map = analysis.get("field_confidence") or {}
         suspicious_instructions = self._extract_suspicious_patterns(sanitized_text)
 
         # Step 2: Check for multiple distinct amounts conflict
@@ -379,90 +382,56 @@ class ExtractionService:
 
         not_found_note = "Not found in uploaded evidence"
 
+        def _make_field(
+            value: Any,
+            fc_key: str,
+            source_ok: str,
+            raw_match_val: Optional[str] = None,
+            default_conf: float = 0.88,
+        ) -> ExtractedField:
+            if value is None or (isinstance(value, str) and not value.strip()):
+                return ExtractedField(
+                    value=None,
+                    confidence=0.0,
+                    confidence_level=ConfidenceLevel.NOT_FOUND,
+                    source="not_detected",
+                    raw_match=None,
+                    uncertainty_note=not_found_note,
+                    requires_manual_verification=True,
+                )
+            fc = fc_map.get(fc_key, {})
+            conf = float(fc.get("confidence", default_conf))
+            if conf >= 0.85:
+                lvl = ConfidenceLevel.HIGH
+            elif conf >= 0.65:
+                lvl = ConfidenceLevel.MEDIUM
+            else:
+                lvl = ConfidenceLevel.LOW
+            needs_manual = conf < 0.75 or bool(fc.get("requires_manual_verification", False))
+            note = fc.get("reason") if needs_manual else None
+            return ExtractedField(
+                value=value,
+                confidence=round(conf, 3),
+                confidence_level=lvl,
+                source=source_ok,
+                raw_match=raw_match_val,
+                uncertainty_note=note,
+                requires_manual_verification=needs_manual,
+            )
+
         # Step 3: Construct Structured Result WITHOUT inventing missing data
         tx_details = ExtractedTransactionDetails(
-            transaction_id_utr=ExtractedField(
-                value=utr_match,
-                confidence=0.95 if utr_match else 0.0,
-                confidence_level=ConfidenceLevel.HIGH if utr_match else ConfidenceLevel.NOT_FOUND,
-                source="ocr_rules" if utr_match else "not_detected",
-                raw_match=utr_match,
-                uncertainty_note=None if utr_match else not_found_note
-            ),
-            amount=ExtractedField(
-                value=amount_match,
-                confidence=0.92 if amount_match is not None else 0.0,
-                confidence_level=ConfidenceLevel.HIGH if amount_match is not None else ConfidenceLevel.NOT_FOUND,
-                source="ocr_rules" if amount_match is not None else "not_detected",
-                raw_match=str(amount_match) if amount_match is not None else None,
-                uncertainty_note=None if amount_match is not None else not_found_note
-            ),
-            transaction_date=ExtractedField(
-                value=date_match,
-                confidence=0.90 if date_match else 0.0,
-                confidence_level=ConfidenceLevel.HIGH if date_match else ConfidenceLevel.NOT_FOUND,
-                source="ocr_rules" if date_match else "not_detected",
-                raw_match=date_match,
-                uncertainty_note=None if date_match else not_found_note
-            ),
-            transaction_time=ExtractedField(
-                value=time_match,
-                confidence=0.90 if time_match else 0.0,
-                confidence_level=ConfidenceLevel.HIGH if time_match else ConfidenceLevel.NOT_FOUND,
-                source="ocr_rules" if time_match else "not_detected",
-                raw_match=time_match,
-                uncertainty_note=None if time_match else not_found_note
-            ),
-            sender_upi_id=ExtractedField(
-                value=sender_vpa,
-                confidence=0.85 if sender_vpa else 0.0,
-                confidence_level=ConfidenceLevel.HIGH if sender_vpa else ConfidenceLevel.NOT_FOUND,
-                source="ocr_vpa" if sender_vpa else "not_detected",
-                uncertainty_note=None if sender_vpa else not_found_note
-            ),
-            sender_name=ExtractedField(
-                value=None,
-                confidence=0.0,
-                confidence_level=ConfidenceLevel.NOT_FOUND,
-                source="not_detected",
-                uncertainty_note=not_found_note
-            ),
-            sender_bank=ExtractedField(
-                value=None,
-                confidence=0.0,
-                confidence_level=ConfidenceLevel.NOT_FOUND,
-                source="not_detected",
-                uncertainty_note=not_found_note
-            ),
-            beneficiary_upi_id=ExtractedField(
-                value=beneficiary_vpa,
-                confidence=0.92 if beneficiary_vpa else 0.0,
-                confidence_level=ConfidenceLevel.HIGH if beneficiary_vpa else ConfidenceLevel.NOT_FOUND,
-                source="ocr_vpa" if beneficiary_vpa else "not_detected",
-                raw_match=beneficiary_vpa,
-                uncertainty_note=None if beneficiary_vpa else not_found_note
-            ),
-            beneficiary_name=ExtractedField(
-                value=beneficiary_name,
-                confidence=0.85 if beneficiary_name else 0.0,
-                confidence_level=ConfidenceLevel.MEDIUM if beneficiary_name else ConfidenceLevel.NOT_FOUND,
-                source="ocr_rules" if beneficiary_name else "not_detected",
-                uncertainty_note=None if beneficiary_name else not_found_note
-            ),
-            beneficiary_bank=ExtractedField(
-                value=beneficiary_bank,
-                confidence=0.88 if beneficiary_bank else 0.0,
-                confidence_level=ConfidenceLevel.HIGH if beneficiary_bank else ConfidenceLevel.NOT_FOUND,
-                source="ocr_rules" if beneficiary_bank else "not_detected",
-                uncertainty_note=None if beneficiary_bank else not_found_note
-            ),
-            app_used=ExtractedField(
-                value=app_used,
-                confidence=0.92 if app_used else 0.0,
-                confidence_level=ConfidenceLevel.HIGH if app_used else ConfidenceLevel.NOT_FOUND,
-                source="ocr_rules" if app_used else "not_detected",
-                uncertainty_note=None if app_used else not_found_note
-            )
+            transaction_id_utr=_make_field(utr_match, "transaction_id_utr", "ocr_rules", utr_match, 0.92),
+            amount=_make_field(amount_match, "amount", "ocr_rules", str(amount_match) if amount_match is not None else None, 0.90),
+            transaction_date=_make_field(date_match, "transaction_date", "ocr_rules", date_match, 0.90),
+            transaction_time=_make_field(time_match, "transaction_time", "ocr_rules", time_match, 0.88),
+            sender_upi_id=_make_field(sender_vpa, "payer_details", "ocr_vpa", sender_vpa, 0.85),
+            sender_name=_make_field(sender_name, "payer_details", "ocr_rules", sender_name, 0.82),
+            sender_bank=_make_field(sender_bank, "payer_details", "ocr_rules", sender_bank, 0.85),
+            beneficiary_upi_id=_make_field(beneficiary_vpa, "beneficiary_upi_id", "ocr_vpa", beneficiary_vpa, 0.90),
+            beneficiary_name=_make_field(beneficiary_name, "payee_details", "ocr_rules", beneficiary_name, 0.84),
+            beneficiary_bank=_make_field(beneficiary_bank, "beneficiary_bank", "ocr_rules", beneficiary_bank, 0.88),
+            app_used=_make_field(app_used, "app_used", "ocr_rules", app_used, 0.92),
         )
 
         comm_details = ExtractedCommunicationDetails(
@@ -471,7 +440,8 @@ class ExtractionService:
                 confidence=0.85 if phone_match else 0.0,
                 confidence_level=ConfidenceLevel.HIGH if phone_match else ConfidenceLevel.NOT_FOUND,
                 source="ocr_phone" if phone_match else "not_detected",
-                uncertainty_note=None if phone_match else not_found_note
+                uncertainty_note=None if phone_match else not_found_note,
+                requires_manual_verification=not bool(phone_match),
             ),
             sender_display_name=ExtractedField(
                 value="Scammer Contact" if phone_match else None,
@@ -494,8 +464,22 @@ class ExtractionService:
             raw_message_transcript=sanitized_text[:500] if sanitized_text else None
         )
 
+        mandatory_fields = {
+            "transaction_id_utr": tx_details.transaction_id_utr,
+            "amount": tx_details.amount,
+            "transaction_date": tx_details.transaction_date,
+            "transaction_time": tx_details.transaction_time,
+            "beneficiary_upi_id": tx_details.beneficiary_upi_id,
+            "payer_details": tx_details.sender_upi_id if tx_details.sender_upi_id.value else tx_details.sender_bank,
+            "payee_details": tx_details.beneficiary_name if tx_details.beneficiary_name.value else tx_details.beneficiary_bank,
+        }
         found_count = sum(1 for v in [utr_match, amount_match, date_match, time_match, beneficiary_vpa] if v is not None)
-        overall_conf = round(found_count / 5.0, 2)
+        low_conf_list = [
+            name for name, fobj in mandatory_fields.items()
+            if fobj.requires_manual_verification
+        ]
+        present_scores = [fobj.confidence for fobj in mandatory_fields.values() if fobj.value is not None]
+        overall_conf = round(sum(present_scores) / len(present_scores), 2) if present_scores else 0.0
 
         result = EvidenceExtractionResult(
             id=f"ext_{uuid.uuid4().hex[:10]}",
@@ -509,6 +493,8 @@ class ExtractionService:
             visual_analysis_summary=f"Processed {category} digital evidence ({found_count}/5 mandatory fields extracted). Zero-PIN filters verified.",
             conflicts_detected=conflicts,
             overall_confidence=overall_conf,
+            low_confidence_fields=low_conf_list,
+            requires_manual_verification=bool(low_conf_list or conflicts),
             zero_credential_sanitized=True,
             user_verified=False,
             user_corrections={},
@@ -572,6 +558,22 @@ class ExtractionService:
             extraction.transaction_info.beneficiary_bank.confidence = 1.0
             extraction.transaction_info.beneficiary_bank.confidence_level = ConfidenceLevel.HIGH
             extraction.transaction_info.beneficiary_bank.source = "complainant_verified"
+
+        if req.user_verified:
+            for fobj in [
+                extraction.transaction_info.amount,
+                extraction.transaction_info.transaction_id_utr,
+                extraction.transaction_info.beneficiary_upi_id,
+                extraction.transaction_info.transaction_date,
+                extraction.transaction_info.transaction_time,
+                extraction.transaction_info.beneficiary_bank,
+                extraction.transaction_info.sender_upi_id,
+                extraction.transaction_info.beneficiary_name,
+            ]:
+                if fobj.value is not None:
+                    fobj.requires_manual_verification = False
+            extraction.low_confidence_fields = []
+            extraction.requires_manual_verification = False
 
         self._save_to_disk()
         return extraction

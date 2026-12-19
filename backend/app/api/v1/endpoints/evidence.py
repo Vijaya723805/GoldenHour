@@ -161,11 +161,17 @@ async def analyze_intake_evidence(files: List[UploadFile] = File(...)):
         app_used=intake_result_dict.get("app_used"),
         beneficiary_bank=intake_result_dict.get("beneficiary_bank"),
         sender_upi_id=intake_result_dict.get("sender_upi_id"),
+        sender_name=intake_result_dict.get("sender_name"),
+        sender_bank=intake_result_dict.get("sender_bank"),
         beneficiary_name=intake_result_dict.get("beneficiary_name"),
+        payer_details=intake_result_dict.get("payer_details"),
+        payee_details=intake_result_dict.get("payee_details"),
         fields=intake_result_dict.get("fields", {}),
         conflict_warnings=intake_result_dict.get("conflict_warnings", []),
         quality_warnings=intake_result_dict.get("quality_warnings", []),
         missing_fields=intake_result_dict.get("missing_fields", []),
+        low_confidence_fields=intake_result_dict.get("low_confidence_fields", []),
+        requires_manual_verification=intake_result_dict.get("requires_manual_verification", False),
         debug_diagnostics=intake_result_dict.get("debug_diagnostics"),
         uploaded_evidence=[
             IntakeScreenshotItem(**it) for it in intake_result_dict.get("uploaded_evidence", [])

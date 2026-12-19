@@ -883,134 +883,63 @@ class VerificationService:
         # ---------------------------------------------------------
         verified_fields: List[VerifiedFieldItem] = []
         confirmation_needed: List[ConfirmationNeededItem] = []
+        low_conf_threshold = 0.75
 
-        # Verify Amount
+        def _register_verified_or_review(
+            field_key: str,
+            label: str,
+            val: Any,
+            items: List[Dict[str, Any]],
+            is_cross: bool,
+        ):
+            avg_conf = sum(x["confidence"] for x in items) / len(items)
+            conf_level = "HIGH" if avg_conf >= 0.85 else ("MEDIUM" if avg_conf >= low_conf_threshold else "LOW")
+            if avg_conf < low_conf_threshold:
+                confirmation_needed.append(
+                    ConfirmationNeededItem(
+                        field_key=field_key,
+                        label=label,
+                        current_value=val,
+                        confidence=round(avg_conf, 2),
+                        reason=f"{label} extracted with low confidence ({round(avg_conf * 100)}%). Manual user verification required before relying on this value."
+                    )
+                )
+            else:
+                verified_fields.append(
+                    VerifiedFieldItem(
+                        field_key=field_key,
+                        label=label,
+                        value=val,
+                        confidence=round(avg_conf, 2),
+                        confidence_level=conf_level,
+                        source_evidence_ids=[x["evidence_id"] for x in items],
+                        source_file_names=[x["file_name"] for x in items],
+                        is_cross_verified=is_cross,
+                        user_confirmed=False
+                    )
+                )
+
         if amounts and len(unique_amounts) == 1:
-            val = unique_amounts[0]
-            avg_conf = sum(a["confidence"] for a in amounts) / len(amounts)
-            is_cross = len(amounts) >= 2
-            verified_fields.append(
-                VerifiedFieldItem(
-                    field_key="amount",
-                    label="Disputed Fraud Amount",
-                    value=val,
-                    confidence=round(avg_conf, 2),
-                    confidence_level="HIGH" if avg_conf >= 0.85 else "MEDIUM",
-                    source_evidence_ids=[a["evidence_id"] for a in amounts],
-                    source_file_names=[a["file_name"] for a in amounts],
-                    is_cross_verified=is_cross,
-                    user_confirmed=False
-                )
-            )
-            if avg_conf < 0.70:
-                confirmation_needed.append(
-                    ConfirmationNeededItem(
-                        field_key="amount",
-                        label="Disputed Fraud Amount",
-                        current_value=val,
-                        confidence=round(avg_conf, 2),
-                        reason="Amount was detected with moderate confidence. Please confirm."
-                    )
-                )
+            _register_verified_or_review("amount", "Disputed Fraud Amount", unique_amounts[0], amounts, len(amounts) >= 2)
 
-        # Verify UTR
         if utrs and len(unique_utrs) == 1:
-            val = unique_utrs[0]
-            avg_conf = sum(u["confidence"] for u in utrs) / len(utrs)
-            is_cross = len(utrs) >= 2
-            verified_fields.append(
-                VerifiedFieldItem(
-                    field_key="transaction_id_utr",
-                    label="Transaction UTR / Ref No",
-                    value=val,
-                    confidence=round(avg_conf, 2),
-                    confidence_level="HIGH" if avg_conf >= 0.85 else "MEDIUM",
-                    source_evidence_ids=[u["evidence_id"] for u in utrs],
-                    source_file_names=[u["file_name"] for u in utrs],
-                    is_cross_verified=is_cross,
-                    user_confirmed=False
-                )
-            )
-            if avg_conf < 0.70:
-                confirmation_needed.append(
-                    ConfirmationNeededItem(
-                        field_key="transaction_id_utr",
-                        label="Transaction UTR",
-                        current_value=val,
-                        confidence=round(avg_conf, 2),
-                        reason="UTR reference was detected with low clarity. Please confirm."
-                    )
-                )
+            _register_verified_or_review("transaction_id_utr", "Transaction UTR / Ref No", unique_utrs[0], utrs, len(utrs) >= 2)
 
-        # Verify Beneficiary UPI
         if beneficiary_upis and len(unique_upis) == 1:
-            val = unique_upis[0]
-            avg_conf = sum(b["confidence"] for b in beneficiary_upis) / len(beneficiary_upis)
-            verified_fields.append(
-                VerifiedFieldItem(
-                    field_key="beneficiary_upi_id",
-                    label="Beneficiary UPI ID / VPA",
-                    value=val,
-                    confidence=round(avg_conf, 2),
-                    confidence_level="HIGH" if avg_conf >= 0.85 else "MEDIUM",
-                    source_evidence_ids=[b["evidence_id"] for b in beneficiary_upis],
-                    source_file_names=[b["file_name"] for b in beneficiary_upis],
-                    is_cross_verified=len(beneficiary_upis) >= 2,
-                    user_confirmed=False
-                )
-            )
+            _register_verified_or_review("beneficiary_upi_id", "Beneficiary UPI ID / VPA", unique_upis[0], beneficiary_upis, len(beneficiary_upis) >= 2)
 
-        # Verify Date
         if dates and len(unique_dates) == 1:
-            val = unique_dates[0]
-            avg_conf = sum(d["confidence"] for d in dates) / len(dates)
-            verified_fields.append(
-                VerifiedFieldItem(
-                    field_key="transaction_date",
-                    label="Transaction Date",
-                    value=val,
-                    confidence=round(avg_conf, 2),
-                    confidence_level="HIGH" if avg_conf >= 0.85 else "MEDIUM",
-                    source_evidence_ids=[d["evidence_id"] for d in dates],
-                    source_file_names=[d["file_name"] for d in dates],
-                    is_cross_verified=len(dates) >= 2,
-                    user_confirmed=False
-                )
-            )
+            _register_verified_or_review("transaction_date", "Transaction Date", unique_dates[0], dates, len(dates) >= 2)
 
-        # Verify Beneficiary Bank
+        unique_times = list(set([t["value"] for t in times]))
+        if times and len(unique_times) == 1:
+            _register_verified_or_review("transaction_time", "Transaction Time", unique_times[0], times, len(times) >= 2)
+
         if beneficiary_banks:
-            val = beneficiary_banks[0]["value"]
-            verified_fields.append(
-                VerifiedFieldItem(
-                    field_key="beneficiary_bank",
-                    label="Beneficiary Bank",
-                    value=val,
-                    confidence=round(beneficiary_banks[0]["confidence"], 2),
-                    confidence_level="HIGH" if beneficiary_banks[0]["confidence"] >= 0.85 else "MEDIUM",
-                    source_evidence_ids=[beneficiary_banks[0]["evidence_id"]],
-                    source_file_names=[beneficiary_banks[0]["file_name"]],
-                    is_cross_verified=False,
-                    user_confirmed=False
-                )
-            )
+            _register_verified_or_review("beneficiary_bank", "Beneficiary Bank", beneficiary_banks[0]["value"], [beneficiary_banks[0]], False)
 
-        # Verify Sender Bank
         if sender_banks:
-            val = sender_banks[0]["value"]
-            verified_fields.append(
-                VerifiedFieldItem(
-                    field_key="sender_bank",
-                    label="Victim / Remitter Bank",
-                    value=val,
-                    confidence=round(sender_banks[0]["confidence"], 2),
-                    confidence_level="HIGH" if sender_banks[0]["confidence"] >= 0.85 else "MEDIUM",
-                    source_evidence_ids=[sender_banks[0]["evidence_id"]],
-                    source_file_names=[sender_banks[0]["file_name"]],
-                    is_cross_verified=False,
-                    user_confirmed=False
-                )
-            )
+            _register_verified_or_review("sender_bank", "Victim / Remitter Bank", sender_banks[0]["value"], [sender_banks[0]], False)
 
         # ---------------------------------------------------------
         # Step 5: Calculate Verification Scores

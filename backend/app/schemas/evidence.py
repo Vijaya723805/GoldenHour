@@ -64,6 +64,7 @@ class ExtractedFieldItem(BaseModel):
     source_screenshot: Optional[str] = None
     confidence: float = 0.0
     status: str = "Extracted"  # "Extracted", "Needs Review", "Confirmed by User"
+    requires_manual_verification: bool = False
     verification_note: Optional[str] = None
 
 
@@ -102,9 +103,15 @@ class IntakeAnalysisResult(BaseModel):
     app_used: Optional[str] = None
     beneficiary_bank: Optional[str] = None
     sender_upi_id: Optional[str] = None
+    sender_name: Optional[str] = None
+    sender_bank: Optional[str] = None
     beneficiary_name: Optional[str] = None
+    payer_details: Optional[str] = None
+    payee_details: Optional[str] = None
     fields: Dict[str, ExtractedFieldItem] = Field(default_factory=dict)
     missing_fields: List[str] = Field(default_factory=list)
+    low_confidence_fields: List[str] = Field(default_factory=list)
+    requires_manual_verification: bool = False
     conflict_warnings: List[str] = Field(default_factory=list)
     quality_warnings: List[str] = Field(default_factory=list)
     debug_diagnostics: Optional[Dict[str, Any]] = None

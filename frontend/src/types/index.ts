@@ -161,6 +161,7 @@ export interface ExtractedFieldItem {
   source_screenshot?: string | null;
   confidence: number;
   status: "Extracted" | "Needs Review";
+  requires_manual_verification?: boolean;
   verification_note?: string;
 }
 
@@ -178,8 +179,14 @@ export interface IntakeAnalysisResult {
   app_used?: string | null;
   beneficiary_bank?: string | null;
   sender_upi_id?: string | null;
+  sender_name?: string | null;
+  sender_bank?: string | null;
   beneficiary_name?: string | null;
+  payer_details?: string | null;
+  payee_details?: string | null;
   missing_fields: string[];
+  low_confidence_fields?: string[];
+  requires_manual_verification?: boolean;
   conflict_warnings?: string[];
   quality_warnings?: string[];
   fields?: Record<string, ExtractedFieldItem>;
@@ -207,6 +214,7 @@ export interface ExtractedField<T> {
   source: string;
   raw_match?: string | null;
   uncertainty_note?: string | null;
+  requires_manual_verification?: boolean;
 }
 
 export interface ExtractedTransactionDetails {
@@ -257,6 +265,8 @@ export interface EvidenceExtractionResult {
   visual_analysis_summary: string;
   conflicts_detected: ConflictItem[];
   overall_confidence: number;
+  low_confidence_fields?: string[];
+  requires_manual_verification?: boolean;
   zero_credential_sanitized: boolean;
   user_verified: boolean;
   user_corrections: Record<string, any>;
