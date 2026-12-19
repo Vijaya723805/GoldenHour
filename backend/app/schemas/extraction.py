@@ -21,6 +21,7 @@ class ExtractedField(BaseModel, Generic[T]):
     source: str = Field(default="not_detected", description="claude_vision, paddleocr, rule_engine, cross_verified")
     raw_match: Optional[str] = None
     uncertainty_note: Optional[str] = None
+    requires_manual_verification: bool = False
 
 
 class ExtractedTransactionDetails(BaseModel):
@@ -67,6 +68,8 @@ class EvidenceExtractionResult(BaseModel):
     visual_analysis_summary: str
     conflicts_detected: List[ConflictItem] = Field(default_factory=list)
     overall_confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    low_confidence_fields: List[str] = Field(default_factory=list)
+    requires_manual_verification: bool = False
     zero_credential_sanitized: bool = True
     user_verified: bool = False
     user_corrections: Dict[str, Any] = Field(default_factory=dict)

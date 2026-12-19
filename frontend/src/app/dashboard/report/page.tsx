@@ -247,7 +247,7 @@ export default function ReportFraudPage() {
       setConfirmedBank(res.data.beneficiary_bank || "");
       setConfirmedLocalTs(parseToLocalInput(res.data.transaction_date, res.data.transaction_time, res.data.transaction_date_time));
       setExtractionConfirmed(false);
-      setIsEditingExtracted(false);
+      setIsEditingExtracted(Boolean(res.data.requires_manual_verification));
       if (res.data.suggested_amount) {
         setAmountDefrauded(String(res.data.suggested_amount));
       } else {
@@ -855,6 +855,22 @@ export default function ReportFraudPage() {
                 </div>
               )}
 
+              {/* Low Confidence / Manual Verification Banner */}
+              {intakeResult.requires_manual_verification && (
+                <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs sm:text-sm flex items-start gap-3">
+                  <AlertTriangle className="w-5 h-5 shrink-0 text-amber-600 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-bold text-amber-950">
+                      Manual User Verification Required (Low Confidence Detected)
+                    </p>
+                    <p className="text-amber-900 text-xs">
+                      One or more extracted transaction fields scored below the confidence threshold and are NOT marked as verified.
+                      Please review and confirm or correct the highlighted values below against your bank statement.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {/* Missing Information Warning Banner */}
               {intakeResult.missing_fields && intakeResult.missing_fields.length > 0 && (
                 <div className="p-4 rounded-xl bg-[#E1F1FB] border border-[#BCE1F8] text-[#172F4D] text-xs sm:text-sm flex items-start gap-3">
@@ -889,10 +905,17 @@ export default function ReportFraudPage() {
                         </CardDescription>
                       </div>
                     </div>
-                    <Badge className="bg-emerald-50 text-emerald-800 border-emerald-200 text-[11px] font-semibold flex items-center gap-1">
-                      <CheckCircle className="w-3 h-3 text-emerald-600" />
-                      {t("report.extraction_success", "AI Extracted")}
-                    </Badge>
+                    {intakeResult.requires_manual_verification ? (
+                      <Badge className="bg-amber-50 text-amber-900 border-amber-300 text-[11px] font-semibold flex items-center gap-1">
+                        <AlertTriangle className="w-3 h-3 text-amber-600" />
+                        Manual Verification Needed
+                      </Badge>
+                    ) : (
+                      <Badge className="bg-emerald-50 text-emerald-800 border-emerald-200 text-[11px] font-semibold flex items-center gap-1">
+                        <CheckCircle className="w-3 h-3 text-emerald-600" />
+                        {t("report.extraction_success", "AI Extracted")}
+                      </Badge>
+                    )}
                   </div>
                 </CardHeader>
 
@@ -900,100 +923,127 @@ export default function ReportFraudPage() {
                   {/* Grid of Key Technical Parameters */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
                     {/* 12-Digit UTR */}
-                    <div className="p-4 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] flex flex-col justify-between">
-                      <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-[11px] font-bold text-[#71849A] uppercase tracking-wider">
-                            {t("report.extracted_utr", "12-Digit UTR")}
-                          </span>
-                          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                            intakeResult.fields?.transaction_id_utr?.status === "Extracted" || intakeResult.transaction_id_utr
-                              ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                              : "bg-amber-100 text-amber-800 border border-amber-200"
-                          }`}>
-                            {intakeResult.fields?.transaction_id_utr?.status || (intakeResult.transaction_id_utr ? "Extracted" : "Needs Review")}
-                          </span>
+                    {(() => {
+                      const f = intakeResult.fields?.transaction_id_utr;
+                      const confPct = Math.round((f?.confidence ?? (intakeResult.transaction_id_utr ? 0.85 : 0)) * 100);
+                      const needsReview = !intakeResult.transaction_id_utr || Boolean(f?.requires_manual_verification) || f?.status === "Needs Review" || confPct < 75;
+                      return (
+                        <div className={`p-4 rounded-xl border flex flex-col justify-between ${needsReview ? "bg-amber-50/40 border-amber-300" : "bg-[#F1F6FB] border-[#DCE7F0]"}`}>
+                          <div>
+                            <div className="flex items-center justify-between mb-1 gap-1">
+                              <span className="text-[11px] font-bold text-[#71849A] uppercase tracking-wider">
+                                {t("report.extracted_utr", "12-Digit UTR")}
+                              </span>
+                              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                                !needsReview
+                                  ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                  : "bg-amber-100 text-amber-900 border border-amber-300"
+                              }`}>
+                                {!needsReview ? `Extracted (${confPct}%)` : (intakeResult.transaction_id_utr ? `Verify Manually (${confPct}%)` : "Needs Review")}
+                              </span>
+                            </div>
+                            {intakeResult.transaction_id_utr ? (
+                              <span className="text-sm font-bold text-[#172F4D] mt-1 block font-mono">
+                                {intakeResult.transaction_id_utr}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-[#71849A] italic mt-1 block">
+                                {t("report.not_found", "Not found in uploaded evidence")}
+                              </span>
+                            )}
+                            {needsReview && f?.verification_note && (
+                              <p className="text-[10px] text-amber-800 mt-1">{f.verification_note}</p>
+                            )}
+                          </div>
+                          {f?.source_screenshot && (
+                            <span className="text-[10px] text-[#71849A] mt-2 block truncate">
+                              Source: {f.source_screenshot}
+                            </span>
+                          )}
                         </div>
-                        {intakeResult.transaction_id_utr ? (
-                          <span className="text-sm font-bold text-[#172F4D] mt-1 block font-mono">
-                            {intakeResult.transaction_id_utr}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-[#71849A] italic mt-1 block">
-                            {t("report.not_found", "Not found in uploaded evidence")}
-                          </span>
-                        )}
-                      </div>
-                      {intakeResult.fields?.transaction_id_utr?.source_screenshot && (
-                        <span className="text-[10px] text-[#71849A] mt-2 block truncate">
-                          Source: {intakeResult.fields.transaction_id_utr.source_screenshot}
-                        </span>
-                      )}
-                    </div>
+                      );
+                    })()}
 
                     {/* Beneficiary UPI VPA */}
-                    <div className="p-4 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] flex flex-col justify-between">
-                      <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-[11px] font-bold text-[#71849A] uppercase tracking-wider">
-                            {t("report.extracted_vpa", "Beneficiary UPI VPA")}
-                          </span>
-                          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                            intakeResult.fields?.beneficiary_upi_id?.status === "Extracted" || intakeResult.beneficiary_upi_id
-                              ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                              : "bg-amber-100 text-amber-800 border border-amber-200"
-                          }`}>
-                            {intakeResult.fields?.beneficiary_upi_id?.status || (intakeResult.beneficiary_upi_id ? "Extracted" : "Needs Review")}
-                          </span>
+                    {(() => {
+                      const f = intakeResult.fields?.beneficiary_upi_id;
+                      const confPct = Math.round((f?.confidence ?? (intakeResult.beneficiary_upi_id ? 0.85 : 0)) * 100);
+                      const needsReview = !intakeResult.beneficiary_upi_id || Boolean(f?.requires_manual_verification) || f?.status === "Needs Review" || confPct < 75;
+                      return (
+                        <div className={`p-4 rounded-xl border flex flex-col justify-between ${needsReview ? "bg-amber-50/40 border-amber-300" : "bg-[#F1F6FB] border-[#DCE7F0]"}`}>
+                          <div>
+                            <div className="flex items-center justify-between mb-1 gap-1">
+                              <span className="text-[11px] font-bold text-[#71849A] uppercase tracking-wider">
+                                {t("report.extracted_vpa", "Beneficiary UPI VPA")}
+                              </span>
+                              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                                !needsReview
+                                  ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                  : "bg-amber-100 text-amber-900 border border-amber-300"
+                              }`}>
+                                {!needsReview ? `Extracted (${confPct}%)` : (intakeResult.beneficiary_upi_id ? `Verify Manually (${confPct}%)` : "Needs Review")}
+                              </span>
+                            </div>
+                            {intakeResult.beneficiary_upi_id ? (
+                              <span className="text-sm font-bold text-[#172F4D] mt-1 block font-mono truncate">
+                                {intakeResult.beneficiary_upi_id}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-[#71849A] italic mt-1 block">
+                                {t("report.not_found", "Not found in uploaded evidence")}
+                              </span>
+                            )}
+                            {needsReview && f?.verification_note && (
+                              <p className="text-[10px] text-amber-800 mt-1">{f.verification_note}</p>
+                            )}
+                          </div>
+                          {f?.source_screenshot && (
+                            <span className="text-[10px] text-[#71849A] mt-2 block truncate">
+                              Source: {f.source_screenshot}
+                            </span>
+                          )}
                         </div>
-                        {intakeResult.beneficiary_upi_id ? (
-                          <span className="text-sm font-bold text-[#172F4D] mt-1 block font-mono truncate">
-                            {intakeResult.beneficiary_upi_id}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-[#71849A] italic mt-1 block">
-                            {t("report.not_found", "Not found in uploaded evidence")}
-                          </span>
-                        )}
-                      </div>
-                      {intakeResult.fields?.beneficiary_upi_id?.source_screenshot && (
-                        <span className="text-[10px] text-[#71849A] mt-2 block truncate">
-                          Source: {intakeResult.fields.beneficiary_upi_id.source_screenshot}
-                        </span>
-                      )}
-                    </div>
+                      );
+                    })()}
 
                     {/* Fraudster Phone Number */}
-                    <div className="p-4 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] flex flex-col justify-between">
-                      <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-[11px] font-bold text-[#71849A] uppercase tracking-wider">
-                            {t("report.extracted_phone", "Fraudster Phone")}
-                          </span>
-                          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                            intakeResult.fields?.fraudster_phone?.status === "Extracted" || intakeResult.fraudster_phone
-                              ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                              : "bg-amber-100 text-amber-800 border border-amber-200"
-                          }`}>
-                            {intakeResult.fields?.fraudster_phone?.status || (intakeResult.fraudster_phone ? "Extracted" : "Needs Review")}
-                          </span>
+                    {(() => {
+                      const f = intakeResult.fields?.fraudster_phone;
+                      const confPct = Math.round((f?.confidence ?? (intakeResult.fraudster_phone ? 0.85 : 0)) * 100);
+                      const needsReview = !intakeResult.fraudster_phone || Boolean(f?.requires_manual_verification) || f?.status === "Needs Review";
+                      return (
+                        <div className="p-4 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] flex flex-col justify-between">
+                          <div>
+                            <div className="flex items-center justify-between mb-1 gap-1">
+                              <span className="text-[11px] font-bold text-[#71849A] uppercase tracking-wider">
+                                {t("report.extracted_phone", "Fraudster Phone")}
+                              </span>
+                              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                                !needsReview
+                                  ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                  : "bg-amber-100 text-amber-800 border border-amber-200"
+                              }`}>
+                                {!needsReview ? `Extracted (${confPct}%)` : "Needs Review"}
+                              </span>
+                            </div>
+                            {intakeResult.fraudster_phone ? (
+                              <span className="text-sm font-bold text-[#172F4D] mt-1 block font-mono">
+                                {intakeResult.fraudster_phone}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-[#71849A] italic mt-1 block">
+                                {t("report.not_found", "Not found in uploaded evidence")}
+                              </span>
+                            )}
+                          </div>
+                          {f?.source_screenshot && (
+                            <span className="text-[10px] text-[#71849A] mt-2 block truncate">
+                              Source: {f.source_screenshot}
+                            </span>
+                          )}
                         </div>
-                        {intakeResult.fraudster_phone ? (
-                          <span className="text-sm font-bold text-[#172F4D] mt-1 block font-mono">
-                            {intakeResult.fraudster_phone}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-[#71849A] italic mt-1 block">
-                            {t("report.not_found", "Not found in uploaded evidence")}
-                          </span>
-                        )}
-                      </div>
-                      {intakeResult.fields?.fraudster_phone?.source_screenshot && (
-                        <span className="text-[10px] text-[#71849A] mt-2 block truncate">
-                          Source: {intakeResult.fields.fraudster_phone.source_screenshot}
-                        </span>
-                      )}
-                    </div>
+                      );
+                    })()}
 
                     {/* Scam Category */}
                     <div className="p-4 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0]">
@@ -1016,35 +1066,114 @@ export default function ReportFraudPage() {
                     </div>
 
                     {/* Transaction App / Mode */}
-                    <div className="p-4 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0]">
-                      <span className="text-[11px] font-bold text-[#71849A] uppercase tracking-wider block">
-                        Payment App / Channel
-                      </span>
-                      <span className="text-xs font-semibold text-[#172F4D] mt-1.5 block">
-                        {intakeResult.app_used || "UPI App"}
-                      </span>
-                      {intakeResult.fields?.app_used?.source_screenshot && (
-                        <span className="text-[10px] text-[#71849A] mt-1.5 block truncate">
-                          Source: {intakeResult.fields.app_used.source_screenshot}
-                        </span>
-                      )}
-                    </div>
+                    {(() => {
+                      const f = intakeResult.fields?.app_used;
+                      const confPct = Math.round((f?.confidence ?? 0.9) * 100);
+                      const needsReview = Boolean(f?.requires_manual_verification) || f?.status === "Needs Review" || confPct < 75;
+                      return (
+                        <div className={`p-4 rounded-xl border ${needsReview ? "bg-amber-50/40 border-amber-300" : "bg-[#F1F6FB] border-[#DCE7F0]"}`}>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[11px] font-bold text-[#71849A] uppercase tracking-wider">
+                              Payment App / Channel
+                            </span>
+                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                              !needsReview ? "bg-emerald-100 text-emerald-800 border border-emerald-200" : "bg-amber-100 text-amber-900 border border-amber-300"
+                            }`}>
+                              {!needsReview ? `Extracted (${confPct}%)` : `Verify (${confPct}%)`}
+                            </span>
+                          </div>
+                          <span className="text-xs font-semibold text-[#172F4D] mt-1.5 block">
+                            {intakeResult.app_used || "UPI App"}
+                          </span>
+                          {f?.source_screenshot && (
+                            <span className="text-[10px] text-[#71849A] mt-1.5 block truncate">
+                              Source: {f.source_screenshot}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Transaction Date & Time (Mandatory Fields 3 & 4) */}
-                    <div className="p-4 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0]">
-                      <span className="text-[11px] font-bold text-[#71849A] uppercase tracking-wider block">
-                        Transaction Date &amp; Time
-                      </span>
-                      <div className="text-xs font-semibold text-[#172F4D] mt-1.5 space-y-0.5 font-mono">
-                        <div>Date: {confirmedDate || "Not found in uploaded evidence"}</div>
-                        <div>Time: {confirmedTime || "Not found in uploaded evidence"}</div>
-                      </div>
-                      {intakeResult.fields?.transaction_date_time?.source_screenshot && (
-                        <span className="text-[10px] text-[#71849A] mt-1.5 block truncate">
-                          Source: {intakeResult.fields.transaction_date_time.source_screenshot}
-                        </span>
-                      )}
-                    </div>
+                    {(() => {
+                      const fd = intakeResult.fields?.transaction_date;
+                      const ft = intakeResult.fields?.transaction_time;
+                      const confPct = Math.round(Math.min(fd?.confidence ?? 0, ft?.confidence ?? 0) * 100);
+                      const needsReview = !confirmedDate || !confirmedTime || Boolean(fd?.requires_manual_verification) || Boolean(ft?.requires_manual_verification) || confPct < 75;
+                      return (
+                        <div className={`p-4 rounded-xl border ${needsReview ? "bg-amber-50/40 border-amber-300" : "bg-[#F1F6FB] border-[#DCE7F0]"}`}>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[11px] font-bold text-[#71849A] uppercase tracking-wider">
+                              Transaction Date &amp; Time
+                            </span>
+                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                              !needsReview ? "bg-emerald-100 text-emerald-800 border border-emerald-200" : "bg-amber-100 text-amber-900 border border-amber-300"
+                            }`}>
+                              {!needsReview ? `Extracted (${confPct}%)` : `Verify Manually (${confPct}%)`}
+                            </span>
+                          </div>
+                          <div className="text-xs font-semibold text-[#172F4D] mt-1.5 space-y-0.5 font-mono">
+                            <div>Date: {confirmedDate || "Not found in uploaded evidence"}</div>
+                            <div>Time: {confirmedTime || "Not found in uploaded evidence"}</div>
+                          </div>
+                          {intakeResult.fields?.transaction_date_time?.source_screenshot && (
+                            <span className="text-[10px] text-[#71849A] mt-1.5 block truncate">
+                              Source: {intakeResult.fields.transaction_date_time.source_screenshot}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                    {/* Payer Details */}
+                    {(() => {
+                      const f = intakeResult.fields?.payer_details;
+                      const val = intakeResult.payer_details || intakeResult.sender_upi_id;
+                      const confPct = Math.round((f?.confidence ?? (val ? 0.75 : 0)) * 100);
+                      const needsReview = !val || Boolean(f?.requires_manual_verification) || f?.status === "Needs Review" || confPct < 75;
+                      return (
+                        <div className={`p-4 rounded-xl border ${needsReview ? "bg-amber-50/40 border-amber-300" : "bg-[#F1F6FB] border-[#DCE7F0]"}`}>
+                          <div className="flex items-center justify-between gap-1 mb-1">
+                            <span className="text-[11px] font-bold text-[#71849A] uppercase tracking-wider">
+                              Payer Details
+                            </span>
+                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                              !needsReview ? "bg-emerald-100 text-emerald-800 border border-emerald-200" : "bg-amber-100 text-amber-900 border border-amber-300"
+                            }`}>
+                              {!needsReview ? `Extracted (${confPct}%)` : (val ? `Verify (${confPct}%)` : "Needs Review")}
+                            </span>
+                          </div>
+                          <span className="text-xs font-semibold text-[#172F4D] mt-1 block font-mono break-words">
+                            {val || "Not found in uploaded evidence"}
+                          </span>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Payee Details */}
+                    {(() => {
+                      const f = intakeResult.fields?.payee_details;
+                      const val = intakeResult.payee_details || intakeResult.beneficiary_name;
+                      const confPct = Math.round((f?.confidence ?? (val ? 0.75 : 0)) * 100);
+                      const needsReview = !val || Boolean(f?.requires_manual_verification) || f?.status === "Needs Review" || confPct < 75;
+                      return (
+                        <div className={`p-4 rounded-xl border sm:col-span-2 ${needsReview ? "bg-amber-50/40 border-amber-300" : "bg-[#F1F6FB] border-[#DCE7F0]"}`}>
+                          <div className="flex items-center justify-between gap-1 mb-1">
+                            <span className="text-[11px] font-bold text-[#71849A] uppercase tracking-wider">
+                              Payee Details
+                            </span>
+                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                              !needsReview ? "bg-emerald-100 text-emerald-800 border border-emerald-200" : "bg-amber-100 text-amber-900 border border-amber-300"
+                            }`}>
+                              {!needsReview ? `Extracted (${confPct}%)` : (val ? `Verify (${confPct}%)` : "Needs Review")}
+                            </span>
+                          </div>
+                          <span className="text-xs font-semibold text-[#172F4D] mt-1 block font-mono break-words">
+                            {val || "Not found in uploaded evidence"}
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Review, Correct & Confirm 5 Mandatory Extracted Fields + Golden Hour Timestamp */}

@@ -1,14 +1,14 @@
 {
-  "generated_at": "2026-12-18T16:07:42.519203Z",
+  "generated_at": "2026-12-18T23:58:40.441291Z",
   "formula": "Accuracy = (Correct field extractions / Total evaluated fields) * 100",
   "unavailable_field_policy": "Fields absent in the screenshot are marked null in ground truth. Extraction is scored Correct only if the pipeline returns null (no hallucination); any invented or mis-attributed value is scored Incorrect.",
   "total_screenshots": 40,
   "total_evaluated_fields": 200,
-  "total_correct_extractions": 187,
-  "overall_accuracy_pct": 93.5,
+  "total_correct_extractions": 197,
+  "overall_accuracy_pct": 98.5,
   "target_accuracy_pct": 90.0,
   "target_met": true,
-  "total_evaluation_seconds": 11.7,
+  "total_evaluation_seconds": 3.29,
   "field_wise_accuracy": {
     "utr": {
       "correct": 40,
@@ -39,11 +39,11 @@
       "accuracy_pct": 100.0
     },
     "payee_upi_id": {
-      "correct": 27,
+      "correct": 37,
       "total": 40,
       "missing": 0,
-      "incorrect": 13,
-      "accuracy_pct": 67.5
+      "incorrect": 3,
+      "accuracy_pct": 92.5
     }
   },
   "application_wise_accuracy": {
@@ -73,11 +73,11 @@
     },
     "BHIM": {
       "screenshots": 10,
-      "correct": 40,
+      "correct": 50,
       "total": 50,
       "missing": 0,
-      "incorrect": 10,
-      "accuracy_pct": 80.0
+      "incorrect": 0,
+      "accuracy_pct": 100.0
     }
   },
   "incorrect_and_missing_extractions": [
@@ -107,96 +107,6 @@
       "status": "INCORRECT",
       "expected": "taxverify.desk@ptsbi",
       "extracted": "tawerify.desk@ptsbi"
-    },
-    {
-      "id": "bh_01",
-      "app": "BHIM",
-      "file_path": "screenshots/bhim/bh_01.png",
-      "field": "payee_upi_id",
-      "status": "INCORRECT",
-      "expected": "apexelectronics@upi",
-      "extracted": "harish.rao@upi"
-    },
-    {
-      "id": "bh_02",
-      "app": "BHIM",
-      "file_path": "screenshots/bhim/bh_02.png",
-      "field": "payee_upi_id",
-      "status": "INCORRECT",
-      "expected": "utilityclear@upi",
-      "extracted": "geeta.menon@upi"
-    },
-    {
-      "id": "bh_03",
-      "app": "BHIM",
-      "file_path": "screenshots/bhim/bh_03.png",
-      "field": "payee_upi_id",
-      "status": "INCORRECT",
-      "expected": "kisandesk.help@upi",
-      "extracted": "mohan.lal@upi"
-    },
-    {
-      "id": "bh_04",
-      "app": "BHIM",
-      "file_path": "screenshots/bhim/bh_04.png",
-      "field": "payee_upi_id",
-      "status": "INCORRECT",
-      "expected": "fastparcel.ind@upi",
-      "extracted": "shobha.k@upi"
-    },
-    {
-      "id": "bh_05",
-      "app": "BHIM",
-      "file_path": "screenshots/bhim/bh_05.png",
-      "field": "payee_upi_id",
-      "status": "INCORRECT",
-      "expected": "digitalkyc99@upi",
-      "extracted": "prakash.v@upi"
-    },
-    {
-      "id": "bh_06",
-      "app": "BHIM",
-      "file_path": "screenshots/bhim/bh_06.png",
-      "field": "payee_upi_id",
-      "status": "INCORRECT",
-      "expected": "verifypay.gw@upi",
-      "extracted": "radha.iyer@upi"
-    },
-    {
-      "id": "bh_07",
-      "app": "BHIM",
-      "file_path": "screenshots/bhim/bh_07.png",
-      "field": "payee_upi_id",
-      "status": "INCORRECT",
-      "expected": "rewardtax@upi",
-      "extracted": "tarak.n@upi"
-    },
-    {
-      "id": "bh_08",
-      "app": "BHIM",
-      "file_path": "screenshots/bhim/bh_08.png",
-      "field": "payee_upi_id",
-      "status": "INCORRECT",
-      "expected": "instantloan.fee@upi",
-      "extracted": "uma.devi@upi"
-    },
-    {
-      "id": "bh_09",
-      "app": "BHIM",
-      "file_path": "screenshots/bhim/bh_09.png",
-      "field": "payee_upi_id",
-      "status": "INCORRECT",
-      "expected": "smartmart24@upi",
-      "extracted": "venkat.r@upi"
-    },
-    {
-      "id": "bh_10",
-      "app": "BHIM",
-      "file_path": "screenshots/bhim/bh_10.png",
-      "field": "payee_upi_id",
-      "status": "INCORRECT",
-      "expected": "metrotraders@upi",
-      "extracted": "asha.k@upi"
     }
   ],
   "per_screenshot_results": [
@@ -207,7 +117,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 268.9,
+      "processing_ms": 112.2,
       "fields": {
         "utr": {
           "expected": "431829047112",
@@ -243,7 +153,7 @@
       "correct_fields": 4,
       "total_fields": 5,
       "accuracy_pct": 80.0,
-      "processing_ms": 274.3,
+      "processing_ms": 83.0,
       "fields": {
         "utr": {
           "expected": "431890223415",
@@ -279,7 +189,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 295.8,
+      "processing_ms": 78.9,
       "fields": {
         "utr": {
           "expected": "502918475610",
@@ -315,7 +225,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 250.5,
+      "processing_ms": 82.1,
       "fields": {
         "utr": {
           "expected": "519283746501",
@@ -351,7 +261,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 265.1,
+      "processing_ms": 78.6,
       "fields": {
         "utr": {
           "expected": "528374619204",
@@ -387,7 +297,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 303.2,
+      "processing_ms": 79.7,
       "fields": {
         "utr": {
           "expected": "539481029384",
@@ -423,7 +333,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 294.7,
+      "processing_ms": 77.5,
       "fields": {
         "utr": {
           "expected": "548291038475",
@@ -459,7 +369,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 302.4,
+      "processing_ms": 79.3,
       "fields": {
         "utr": {
           "expected": "558392019482",
@@ -495,7 +405,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 280.9,
+      "processing_ms": 78.3,
       "fields": {
         "utr": {
           "expected": "567483920194",
@@ -531,7 +441,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 275.3,
+      "processing_ms": 76.1,
       "fields": {
         "utr": {
           "expected": "578392018473",
@@ -567,7 +477,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 351.4,
+      "processing_ms": 79.4,
       "fields": {
         "utr": {
           "expected": "601928374651",
@@ -603,7 +513,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 313.5,
+      "processing_ms": 78.3,
       "fields": {
         "utr": {
           "expected": "612938475612",
@@ -639,7 +549,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 274.6,
+      "processing_ms": 94.6,
       "fields": {
         "utr": {
           "expected": "623948571203",
@@ -675,7 +585,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 304.0,
+      "processing_ms": 96.4,
       "fields": {
         "utr": {
           "expected": "634958120394",
@@ -711,7 +621,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 286.7,
+      "processing_ms": 78.2,
       "fields": {
         "utr": {
           "expected": "645019283746",
@@ -747,7 +657,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 278.9,
+      "processing_ms": 75.6,
       "fields": {
         "utr": {
           "expected": "656120394857",
@@ -783,7 +693,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 261.6,
+      "processing_ms": 76.2,
       "fields": {
         "utr": {
           "expected": "667231405968",
@@ -819,7 +729,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 275.9,
+      "processing_ms": 78.4,
       "fields": {
         "utr": {
           "expected": "678342516079",
@@ -855,7 +765,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 286.0,
+      "processing_ms": 76.4,
       "fields": {
         "utr": {
           "expected": "689453627180",
@@ -891,7 +801,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 302.0,
+      "processing_ms": 83.8,
       "fields": {
         "utr": {
           "expected": "690564738291",
@@ -927,7 +837,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 282.4,
+      "processing_ms": 76.7,
       "fields": {
         "utr": {
           "expected": "701928374610",
@@ -963,7 +873,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 317.4,
+      "processing_ms": 84.4,
       "fields": {
         "utr": {
           "expected": "712039485721",
@@ -999,7 +909,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 309.5,
+      "processing_ms": 74.5,
       "fields": {
         "utr": {
           "expected": "723140596832",
@@ -1035,7 +945,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 342.5,
+      "processing_ms": 93.1,
       "fields": {
         "utr": {
           "expected": "734251607943",
@@ -1071,7 +981,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 306.7,
+      "processing_ms": 77.7,
       "fields": {
         "utr": {
           "expected": "745362718054",
@@ -1107,7 +1017,7 @@
       "correct_fields": 4,
       "total_fields": 5,
       "accuracy_pct": 80.0,
-      "processing_ms": 303.2,
+      "processing_ms": 77.6,
       "fields": {
         "utr": {
           "expected": "756473829165",
@@ -1143,7 +1053,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 286.0,
+      "processing_ms": 77.8,
       "fields": {
         "utr": {
           "expected": "767584930276",
@@ -1179,7 +1089,7 @@
       "correct_fields": 4,
       "total_fields": 5,
       "accuracy_pct": 80.0,
-      "processing_ms": 253.6,
+      "processing_ms": 84.1,
       "fields": {
         "utr": {
           "expected": "778695041387",
@@ -1215,7 +1125,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 281.6,
+      "processing_ms": 80.4,
       "fields": {
         "utr": {
           "expected": "789706152498",
@@ -1251,7 +1161,7 @@
       "correct_fields": 5,
       "total_fields": 5,
       "accuracy_pct": 100.0,
-      "processing_ms": 265.8,
+      "processing_ms": 79.4,
       "fields": {
         "utr": {
           "expected": "790817263509",
@@ -1284,10 +1194,10 @@
       "id": "bh_01",
       "app": "BHIM",
       "file_path": "screenshots/bhim/bh_01.png",
-      "correct_fields": 4,
+      "correct_fields": 5,
       "total_fields": 5,
-      "accuracy_pct": 80.0,
-      "processing_ms": 277.4,
+      "accuracy_pct": 100.0,
+      "processing_ms": 77.4,
       "fields": {
         "utr": {
           "expected": "801928374611",
@@ -1311,8 +1221,8 @@
         },
         "payee_upi_id": {
           "expected": "apexelectronics@upi",
-          "extracted": "harish.rao@upi",
-          "status": "INCORRECT"
+          "extracted": "apexelectronics@upi",
+          "status": "CORRECT"
         }
       }
     },
@@ -1320,10 +1230,10 @@
       "id": "bh_02",
       "app": "BHIM",
       "file_path": "screenshots/bhim/bh_02.png",
-      "correct_fields": 4,
+      "correct_fields": 5,
       "total_fields": 5,
-      "accuracy_pct": 80.0,
-      "processing_ms": 267.4,
+      "accuracy_pct": 100.0,
+      "processing_ms": 93.1,
       "fields": {
         "utr": {
           "expected": "812039485722",
@@ -1347,8 +1257,8 @@
         },
         "payee_upi_id": {
           "expected": "utilityclear@upi",
-          "extracted": "geeta.menon@upi",
-          "status": "INCORRECT"
+          "extracted": "utilityclear@upi",
+          "status": "CORRECT"
         }
       }
     },
@@ -1356,10 +1266,10 @@
       "id": "bh_03",
       "app": "BHIM",
       "file_path": "screenshots/bhim/bh_03.png",
-      "correct_fields": 4,
+      "correct_fields": 5,
       "total_fields": 5,
-      "accuracy_pct": 80.0,
-      "processing_ms": 289.5,
+      "accuracy_pct": 100.0,
+      "processing_ms": 93.8,
       "fields": {
         "utr": {
           "expected": "823140596833",
@@ -1383,8 +1293,8 @@
         },
         "payee_upi_id": {
           "expected": "kisandesk.help@upi",
-          "extracted": "mohan.lal@upi",
-          "status": "INCORRECT"
+          "extracted": "kisandesk.help@upi",
+          "status": "CORRECT"
         }
       }
     },
@@ -1392,10 +1302,10 @@
       "id": "bh_04",
       "app": "BHIM",
       "file_path": "screenshots/bhim/bh_04.png",
-      "correct_fields": 4,
+      "correct_fields": 5,
       "total_fields": 5,
-      "accuracy_pct": 80.0,
-      "processing_ms": 311.9,
+      "accuracy_pct": 100.0,
+      "processing_ms": 92.2,
       "fields": {
         "utr": {
           "expected": "834251607944",
@@ -1419,8 +1329,8 @@
         },
         "payee_upi_id": {
           "expected": "fastparcel.ind@upi",
-          "extracted": "shobha.k@upi",
-          "status": "INCORRECT"
+          "extracted": "fastparcel.ind@upi",
+          "status": "CORRECT"
         }
       }
     },
@@ -1428,10 +1338,10 @@
       "id": "bh_05",
       "app": "BHIM",
       "file_path": "screenshots/bhim/bh_05.png",
-      "correct_fields": 4,
+      "correct_fields": 5,
       "total_fields": 5,
-      "accuracy_pct": 80.0,
-      "processing_ms": 300.9,
+      "accuracy_pct": 100.0,
+      "processing_ms": 81.5,
       "fields": {
         "utr": {
           "expected": "845362718055",
@@ -1455,8 +1365,8 @@
         },
         "payee_upi_id": {
           "expected": "digitalkyc99@upi",
-          "extracted": "prakash.v@upi",
-          "status": "INCORRECT"
+          "extracted": "digitalkyc99@upi",
+          "status": "CORRECT"
         }
       }
     },
@@ -1464,10 +1374,10 @@
       "id": "bh_06",
       "app": "BHIM",
       "file_path": "screenshots/bhim/bh_06.png",
-      "correct_fields": 4,
+      "correct_fields": 5,
       "total_fields": 5,
-      "accuracy_pct": 80.0,
-      "processing_ms": 296.6,
+      "accuracy_pct": 100.0,
+      "processing_ms": 79.4,
       "fields": {
         "utr": {
           "expected": "856473829166",
@@ -1491,8 +1401,8 @@
         },
         "payee_upi_id": {
           "expected": "verifypay.gw@upi",
-          "extracted": "radha.iyer@upi",
-          "status": "INCORRECT"
+          "extracted": "verifypay.gw@upi",
+          "status": "CORRECT"
         }
       }
     },
@@ -1500,10 +1410,10 @@
       "id": "bh_07",
       "app": "BHIM",
       "file_path": "screenshots/bhim/bh_07.png",
-      "correct_fields": 4,
+      "correct_fields": 5,
       "total_fields": 5,
-      "accuracy_pct": 80.0,
-      "processing_ms": 312.0,
+      "accuracy_pct": 100.0,
+      "processing_ms": 88.7,
       "fields": {
         "utr": {
           "expected": "867584930277",
@@ -1527,8 +1437,8 @@
         },
         "payee_upi_id": {
           "expected": "rewardtax@upi",
-          "extracted": "tarak.n@upi",
-          "status": "INCORRECT"
+          "extracted": "rewardtax@upi",
+          "status": "CORRECT"
         }
       }
     },
@@ -1536,10 +1446,10 @@
       "id": "bh_08",
       "app": "BHIM",
       "file_path": "screenshots/bhim/bh_08.png",
-      "correct_fields": 4,
+      "correct_fields": 5,
       "total_fields": 5,
-      "accuracy_pct": 80.0,
-      "processing_ms": 342.9,
+      "accuracy_pct": 100.0,
+      "processing_ms": 78.1,
       "fields": {
         "utr": {
           "expected": "878695041388",
@@ -1563,8 +1473,8 @@
         },
         "payee_upi_id": {
           "expected": "instantloan.fee@upi",
-          "extracted": "uma.devi@upi",
-          "status": "INCORRECT"
+          "extracted": "instantloan.fee@upi",
+          "status": "CORRECT"
         }
       }
     },
@@ -1572,10 +1482,10 @@
       "id": "bh_09",
       "app": "BHIM",
       "file_path": "screenshots/bhim/bh_09.png",
-      "correct_fields": 4,
+      "correct_fields": 5,
       "total_fields": 5,
-      "accuracy_pct": 80.0,
-      "processing_ms": 283.6,
+      "accuracy_pct": 100.0,
+      "processing_ms": 78.1,
       "fields": {
         "utr": {
           "expected": "889706152499",
@@ -1599,8 +1509,8 @@
         },
         "payee_upi_id": {
           "expected": "smartmart24@upi",
-          "extracted": "venkat.r@upi",
-          "status": "INCORRECT"
+          "extracted": "smartmart24@upi",
+          "status": "CORRECT"
         }
       }
     },
@@ -1608,10 +1518,10 @@
       "id": "bh_10",
       "app": "BHIM",
       "file_path": "screenshots/bhim/bh_10.png",
-      "correct_fields": 4,
+      "correct_fields": 5,
       "total_fields": 5,
-      "accuracy_pct": 80.0,
-      "processing_ms": 310.8,
+      "accuracy_pct": 100.0,
+      "processing_ms": 77.5,
       "fields": {
         "utr": {
           "expected": "890817263510",
@@ -1635,8 +1545,8 @@
         },
         "payee_upi_id": {
           "expected": "metrotraders@upi",
-          "extracted": "asha.k@upi",
-          "status": "INCORRECT"
+          "extracted": "metrotraders@upi",
+          "status": "CORRECT"
         }
       }
     }

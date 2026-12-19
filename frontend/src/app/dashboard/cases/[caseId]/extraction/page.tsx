@@ -103,12 +103,18 @@ export default function EvidenceExtractionPage() {
       if (extRes.success && extRes.data) {
         setExtraction(extRes.data);
         syncEditFields(extRes.data);
+        if (extRes.data.requires_manual_verification && !extRes.data.user_verified) {
+          setIsEditing(true);
+        }
       } else {
         // Trigger extraction if not already cached
         const triggerRes = await triggerEvidenceExtraction(caseId, evId, token);
         if (triggerRes.success && triggerRes.data) {
           setExtraction(triggerRes.data);
           syncEditFields(triggerRes.data);
+          if (triggerRes.data.requires_manual_verification && !triggerRes.data.user_verified) {
+            setIsEditing(true);
+          }
         }
       }
     } catch (err: any) {
@@ -417,33 +423,57 @@ export default function EvidenceExtractionPage() {
 
               <div className="flex items-center gap-2">
                 <span className="text-xs text-[#71849A] font-semibold">Overall:</span>
-                <Badge variant="success">
-                  {Math.round((extraction?.overall_confidence || 0.95) * 100)}% Confidence
-                </Badge>
+                {(() => {
+                  const oc = extraction?.overall_confidence ?? 0;
+                  const variant = oc >= 0.85 ? "success" : oc >= 0.70 ? "gold" : "crimson";
+                  return (
+                    <Badge variant={variant}>
+                      {Math.round(oc * 100)}% Confidence
+                    </Badge>
+                  );
+                })()}
               </div>
             </CardHeader>
 
             <CardContent className="p-6 space-y-4">
+              {extraction?.requires_manual_verification && !extraction?.user_verified && (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold">Manual User Verification Requested</p>
+                    <p className="text-amber-900 mt-0.5">
+                      One or more fields have low OCR confidence or missing values and are NOT marked as verified.
+                      Please check and confirm them below before using in complaints.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* 12-Digit UTR */}
-                <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] space-y-1">
+                <div className={`p-3.5 rounded-xl border space-y-1 ${extraction?.transaction_info.transaction_id_utr.requires_manual_verification ? "bg-amber-50/40 border-amber-300" : "bg-[#F1F6FB] border-[#DCE7F0]"}`}>
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-[#71849A] font-semibold">12-Digit Bank UTR</span>
                     {getConfidenceBadge(
-                      extraction?.transaction_info.transaction_id_utr.confidence_level || "HIGH",
-                      extraction?.transaction_info.transaction_id_utr.confidence || 0.98
+                      extraction?.transaction_info.transaction_id_utr.confidence_level || "NOT_FOUND",
+                      extraction?.transaction_info.transaction_id_utr.confidence || 0
                     )}
                   </div>
                   <p className="font-mono font-extrabold text-[#172F4D] text-base">
                     {extraction?.transaction_info.transaction_id_utr.value || "Not found in uploaded evidence"}
                   </p>
+                  {extraction?.transaction_info.transaction_id_utr.requires_manual_verification && (
+                    <p className="text-[10px] text-amber-800 font-semibold">
+                      {extraction.transaction_info.transaction_id_utr.uncertainty_note || "Manual verification required"}
+                    </p>
+                  )}
                   <p className="text-[10px] text-[#71849A] font-mono">
                     Source: {extraction?.transaction_info.transaction_id_utr.source}
                   </p>
                 </div>
 
                 {/* Amount */}
-                <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] space-y-1">
+                <div className={`p-3.5 rounded-xl border space-y-1 ${extraction?.transaction_info.amount.requires_manual_verification ? "bg-amber-50/40 border-amber-300" : "bg-[#F1F6FB] border-[#DCE7F0]"}`}>
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-[#71849A] font-semibold">Transaction Amount</span>
                     {getConfidenceBadge(
@@ -456,13 +486,18 @@ export default function EvidenceExtractionPage() {
                       ? formatCurrency(extraction.transaction_info.amount.value)
                       : "Not found in uploaded evidence"}
                   </p>
+                  {extraction?.transaction_info.amount.requires_manual_verification && (
+                    <p className="text-[10px] text-amber-800 font-semibold">
+                      {extraction.transaction_info.amount.uncertainty_note || "Manual verification required"}
+                    </p>
+                  )}
                   <p className="text-[10px] text-[#71849A] font-mono">
                     Source: {extraction?.transaction_info.amount.source}
                   </p>
                 </div>
 
                 {/* Beneficiary VPA */}
-                <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] space-y-1">
+                <div className={`p-3.5 rounded-xl border space-y-1 ${extraction?.transaction_info.beneficiary_upi_id.requires_manual_verification ? "bg-amber-50/40 border-amber-300" : "bg-[#F1F6FB] border-[#DCE7F0]"}`}>
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-[#71849A] font-semibold">Payee / Beneficiary UPI ID</span>
                     {getConfidenceBadge(
@@ -474,14 +509,19 @@ export default function EvidenceExtractionPage() {
                     {extraction?.transaction_info.beneficiary_upi_id.value || "Not found in uploaded evidence"}
                   </p>
                   <p className="text-[10px] text-[#71849A] font-medium">
-                    Bank: {extraction?.transaction_info.beneficiary_bank.value || "Not found in uploaded evidence"}
+                    Payee: {extraction?.transaction_info.beneficiary_name.value || "Not detected"} • Bank: {extraction?.transaction_info.beneficiary_bank.value || "Not found in uploaded evidence"}
                   </p>
+                  {extraction?.transaction_info.beneficiary_upi_id.requires_manual_verification && (
+                    <p className="text-[10px] text-amber-800 font-semibold">
+                      {extraction.transaction_info.beneficiary_upi_id.uncertainty_note || "Manual verification required"}
+                    </p>
+                  )}
                 </div>
 
                 {/* Sender VPA / Account */}
-                <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] space-y-1">
+                <div className={`p-3.5 rounded-xl border space-y-1 ${extraction?.transaction_info.sender_upi_id.requires_manual_verification ? "bg-amber-50/40 border-amber-300" : "bg-[#F1F6FB] border-[#DCE7F0]"}`}>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-[#71849A] font-semibold">Sender Account (Victim)</span>
+                    <span className="text-xs text-[#71849A] font-semibold">Payer / Sender Details (Victim)</span>
                     {getConfidenceBadge(
                       extraction?.transaction_info.sender_upi_id.confidence_level || "NOT_FOUND",
                       extraction?.transaction_info.sender_upi_id.confidence || 0
@@ -491,17 +531,20 @@ export default function EvidenceExtractionPage() {
                     {extraction?.transaction_info.sender_upi_id.value || "Not found in uploaded evidence"}
                   </p>
                   <p className="text-[10px] text-[#71849A]">
-                    Bank: {extraction?.transaction_info.sender_bank.value || "Not found in uploaded evidence"}
+                    Name: {extraction?.transaction_info.sender_name.value || "Not detected"} • Bank: {extraction?.transaction_info.sender_bank.value || "Not found in uploaded evidence"}
                   </p>
                 </div>
 
                 {/* Date & Time */}
-                <div className="p-3.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] space-y-1">
+                <div className={`p-3.5 rounded-xl border space-y-1 ${(extraction?.transaction_info.transaction_date.requires_manual_verification || extraction?.transaction_info.transaction_time.requires_manual_verification) ? "bg-amber-50/40 border-amber-300" : "bg-[#F1F6FB] border-[#DCE7F0]"}`}>
                   <div className="flex items-center justify-between">
                     <span className="text-xs text-[#71849A] font-semibold">Transaction Date &amp; Time</span>
                     {getConfidenceBadge(
                       extraction?.transaction_info.transaction_date.confidence_level || "NOT_FOUND",
-                      extraction?.transaction_info.transaction_date.confidence || 0
+                      Math.min(
+                        extraction?.transaction_info.transaction_date.confidence || 0,
+                        extraction?.transaction_info.transaction_time.confidence || 0
+                      )
                     )}
                   </div>
                   <p className="font-mono text-[#172F4D] text-xs">

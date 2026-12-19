@@ -223,6 +223,46 @@ def download_evaluation_report(format: str = Query("csv")):
     )
 
 
+@router.get("/realistic-evaluation-report")
+def get_realistic_evaluation_report():
+    """Returns the 80-sample realistic multi-metric OCR, extraction, classification & fraud evaluation report."""
+    report_path = Path(__file__).resolve().parent.parent.parent.parent.parent / "evaluation" / "reports" / "realistic_evaluation_report.json"
+    if not report_path.exists():
+        from evaluation.evaluate_realistic import run_realistic_evaluation
+        report = run_realistic_evaluation(save_report=True)
+    else:
+        with open(report_path, "r", encoding="utf-8") as f:
+            report = json.load(f)
+    return ApiResponse(
+        success=True,
+        message="Realistic 80-sample evaluation report loaded.",
+        data=report
+    )
+
+
+@router.get("/realistic-evaluation-report/download")
+def download_realistic_evaluation_report(format: str = Query("json")):
+    """Downloads the 80-sample realistic evaluation report in CSV, JSON, or Markdown format."""
+    reports_dir = Path(__file__).resolve().parent.parent.parent.parent.parent / "evaluation" / "reports"
+    fmt = format.lower().strip()
+    ext_map = {
+        "json": ("realistic_evaluation_report.json", "application/json"),
+        "csv": ("realistic_evaluation_report.csv", "text/csv"),
+        "md": ("realistic_evaluation_report.md", "text/markdown"),
+    }
+    filename, media_type = ext_map.get(fmt, ext_map["json"])
+    target = reports_dir / filename
+    if not target.exists():
+        from evaluation.evaluate_realistic import run_realistic_evaluation
+        run_realistic_evaluation(save_report=True)
+    content = target.read_bytes()
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'}
+    )
+
+
 @router.get("/sample", response_model=ApiResponse[EvidenceExtractionResult])
 def get_sample_extraction():
     """Returns sample pre-analyzed PhonePe receipt extraction for testing and presentation."""

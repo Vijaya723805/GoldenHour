@@ -4,7 +4,7 @@ import asyncio
 import concurrent.futures
 from pathlib import Path
 from typing import Dict, Any, Optional
-from PIL import Image, ImageEnhance, ImageOps
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps, ImageStat
 
 # Windows Native OCR support via winsdk
 WINSDK_AVAILABLE = False
@@ -132,6 +132,75 @@ class OCRService:
             print(f"[OCRService] Windows OCR execution error: {e}")
             return ""
 
+    def assess_image_quality(self, file_path: str) -> Dict[str, Any]:
+        """
+        Computes genuine image quality signals (resolution, sharpness, contrast, compression)
+        using PIL to drive honest OCR confidence scoring and manual review triggers.
+        """
+        default_metrics = {
+            "width": 0,
+            "height": 0,
+            "min_dim": 0,
+            "file_size_bytes": 0,
+            "bytes_per_pixel": 0.0,
+            "sharpness_variance": 0.0,
+            "contrast_std": 0.0,
+            "is_low_resolution": True,
+            "is_blurry_image": True,
+            "is_low_contrast": True,
+            "is_heavily_compressed": False,
+            "quality_score": 0.0,
+        }
+        if not file_path or not os.path.exists(file_path):
+            return default_metrics
+        try:
+            file_size = os.path.getsize(file_path)
+            with Image.open(file_path) as img:
+                try:
+                    img = ImageOps.exif_transpose(img) or img
+                except Exception:
+                    pass
+                w, h = img.size
+                min_dim = min(w, h)
+                gray = img.convert("L")
+                edges = gray.filter(ImageFilter.FIND_EDGES)
+                sharpness_var = float(ImageStat.Stat(edges).var[0] or 0.0)
+                contrast_std = float(ImageStat.Stat(gray).stddev[0] or 0.0)
+
+            bpp = round(file_size / max(w * h, 1), 4)
+            ext = Path(file_path).suffix.lower()
+            is_low_res = min_dim < 500
+            is_blurry_img = sharpness_var < 160.0
+            is_low_contrast = contrast_std < 18.0
+            is_heavily_compressed = ext in {".jpg", ".jpeg", ".webp"} and bpp < 0.065
+
+            # Continuous quality score in [0.25, 1.0] based on real image measurements
+            res_factor = min(1.0, max(0.55, min_dim / 650.0))
+            sharp_factor = min(1.0, max(0.45, sharpness_var / 500.0))
+            contrast_factor = min(1.0, max(0.65, contrast_std / 28.0))
+            comp_penalty = 0.12 if is_heavily_compressed else 0.0
+            quality_score = round(
+                max(0.25, min(1.0, (0.35 * res_factor + 0.45 * sharp_factor + 0.20 * contrast_factor) - comp_penalty)),
+                3,
+            )
+
+            return {
+                "width": w,
+                "height": h,
+                "min_dim": min_dim,
+                "file_size_bytes": file_size,
+                "bytes_per_pixel": bpp,
+                "sharpness_variance": round(sharpness_var, 2),
+                "contrast_std": round(contrast_std, 2),
+                "is_low_resolution": is_low_res,
+                "is_blurry_image": is_blurry_img,
+                "is_low_contrast": is_low_contrast,
+                "is_heavily_compressed": is_heavily_compressed,
+                "quality_score": quality_score,
+            }
+        except Exception:
+            return default_metrics
+
     def extract_text(self, file_path: str) -> Dict[str, Any]:
         """
         Extracts raw textual strings from actual transaction screenshots.
@@ -144,7 +213,8 @@ class OCRService:
                 "text": "",
                 "line_count": 0,
                 "is_blurry": True,
-                "quality_warning": "Evidence file does not exist on disk."
+                "quality_warning": "Evidence file does not exist on disk.",
+                "quality_metrics": self.assess_image_quality(file_path),
             }
 
         # Check for PDF
@@ -154,8 +224,16 @@ class OCRService:
                 "text": "Digital PDF document uploaded. Manual review recommended.",
                 "line_count": 1,
                 "is_blurry": False,
-                "quality_warning": None
+                "quality_warning": None,
+                "quality_metrics": {
+                    "width": 0, "height": 0, "min_dim": 0,
+                    "is_low_resolution": False, "is_blurry_image": False,
+                    "is_low_contrast": False, "is_heavily_compressed": False,
+                    "quality_score": 0.85,
+                },
             }
+
+        img_quality = self.assess_image_quality(file_path)
 
         # 1. Preprocess Image
         png_bytes = self.preprocess_image(file_path)
@@ -200,15 +278,32 @@ class OCRService:
         clean_text = extracted_text.strip()
         # Normalize full-width colons and OCR currency substitutions
         clean_text = clean_text.replace("：", ":").replace("尺", "₹")
-        is_blurry = len(clean_text) < 15
-        warning = "Screenshot text appears blurry, low-resolution, or unreadable." if is_blurry else None
+
+        alnum_count = sum(1 for c in clean_text if c.isalnum())
+        alnum_ratio = round(alnum_count / max(len(clean_text), 1), 3)
+        img_quality["ocr_char_count"] = len(clean_text)
+        img_quality["ocr_alnum_ratio"] = alnum_ratio
+
+        warnings = []
+        if len(clean_text) < 15:
+            warnings.append("Screenshot text appears blurry, low-resolution, or unreadable.")
+        if img_quality.get("is_blurry_image"):
+            warnings.append(f"Low edge sharpness ({img_quality.get('sharpness_variance')}).")
+        if img_quality.get("is_low_resolution"):
+            warnings.append(f"Low image resolution ({img_quality.get('width')}x{img_quality.get('height')}).")
+        if img_quality.get("is_heavily_compressed"):
+            warnings.append("Heavy image compression detected.")
+
+        is_blurry = len(clean_text) < 15 or bool(img_quality.get("is_blurry_image"))
+        warning = " ".join(warnings) if warnings else None
 
         return {
             "engine": engine_used,
             "text": clean_text,
             "line_count": len(clean_text.splitlines()) if clean_text else 0,
             "is_blurry": is_blurry,
-            "quality_warning": warning
+            "quality_warning": warning,
+            "quality_metrics": img_quality,
         }
 
 
