@@ -6,32 +6,41 @@ import { useRouter } from "next/navigation";
 import { Shield, Lock, Mail, ArrowRight, AlertCircle, PhoneCall, User, HeartHandshake, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { LanguageSelector } from "@/components/ui/language-selector";
 import { useAuth, getRoleHomeRoute } from "@/context/auth-context";
 import { useLanguage } from "@/context/language-context";
 import { UserRole } from "@/types";
 
 const ROLE_OPTIONS: Array<{
   role: UserRole;
-  label: string;
-  subtitle: string;
+  labelKey: string;
+  defaultLabel: string;
+  subKey: string;
+  defaultSub: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   {
     role: "VICTIM",
-    label: "Victim",
-    subtitle: "Report & track fraud",
+    labelKey: "auth.role_victim",
+    defaultLabel: "Victim",
+    subKey: "auth.role_victim_sub",
+    defaultSub: "Report & track fraud",
     icon: User,
   },
   {
     role: "HELPER",
-    label: "Helper",
-    subtitle: "Approved responder",
+    labelKey: "auth.role_helper",
+    defaultLabel: "Helper",
+    subKey: "auth.role_helper_sub",
+    defaultSub: "Approved responder",
     icon: HeartHandshake,
   },
   {
     role: "ADMIN",
-    label: "Admin",
-    subtitle: "Command & R3 analytics",
+    labelKey: "auth.role_admin",
+    defaultLabel: "Admin",
+    subKey: "auth.role_admin_sub",
+    defaultSub: "Command & R3 analytics",
     icon: ShieldCheck,
   },
 ];
@@ -90,10 +99,15 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F1F6FB] flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden">
+    <main className="min-h-screen bg-[#F1F6FB] flex flex-col justify-center py-8 sm:py-12 px-2 sm:px-6 lg:px-8 relative overflow-hidden">
       {/* Background Soft Accent Elements */}
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-96 h-96 bg-[#E1F1FB] rounded-full blur-3xl pointer-events-none opacity-70" />
       <div className="absolute bottom-10 right-10 w-80 h-80 bg-[#E5F0F8] rounded-full blur-3xl pointer-events-none" />
+
+      {/* Top Language Bar */}
+      <div className="sm:mx-auto sm:w-full sm:max-w-md px-4 mb-3 flex justify-end relative z-10">
+        <LanguageSelector />
+      </div>
 
       {/* Top Brand Header */}
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center space-y-2 mb-6 relative z-10">
@@ -105,9 +119,9 @@ export default function LoginPage() {
             Golden<span className="text-[#477DA8]">Hour</span>
           </span>
         </Link>
-        <h2 className="text-xl font-bold text-[#172F4D]">
+        <h1 className="text-xl font-bold text-[#172F4D]">
           {t("auth.login_title", "Sign In to GoldenHour")}
-        </h2>
+        </h1>
         <p className="text-xs text-[#71849A]">
           {t("auth.login_subtitle", "Access your rapid fraud reporting & cyber defense dashboard")}
         </p>
@@ -119,9 +133,9 @@ export default function LoginPage() {
             {/* Three-Role Portal Selector */}
             <div>
               <label className="block text-xs font-semibold text-[#172F4D] mb-2">
-                Select Account Role
+                {t("auth.select_role", "Select Account Role")}
               </label>
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-3 gap-2">
                 {ROLE_OPTIONS.map((opt) => {
                   const Icon = opt.icon;
                   const active = selectedRole === opt.role;
@@ -133,16 +147,16 @@ export default function LoginPage() {
                         setSelectedRole(opt.role);
                         setErrorMsg(null);
                       }}
-                      className={`p-3 rounded-xl border text-left transition-all flex flex-col gap-1 ${
+                      className={`p-2.5 sm:p-3 rounded-xl border text-left transition-all flex flex-col gap-1 min-w-0 ${
                         active
                           ? "bg-[#172F4D] border-[#172F4D] text-white shadow-sm"
                           : "bg-[#F1F6FB] border-[#DCE7F0] text-[#172F4D] hover:border-[#477DA8]"
                       }`}
                     >
                       <Icon className={`w-4 h-4 ${active ? "text-[#93C5FD]" : "text-[#477DA8]"}`} />
-                      <span className="text-xs font-bold leading-tight">{opt.label}</span>
-                      <span className={`text-[10px] leading-tight ${active ? "text-slate-200" : "text-[#71849A]"}`}>
-                        {opt.subtitle}
+                      <span className="text-xs font-bold leading-tight truncate">{t(opt.labelKey, opt.defaultLabel)}</span>
+                      <span className={`text-[10px] leading-tight line-clamp-2 ${active ? "text-slate-200" : "text-[#4E6278]"}`}>
+                        {t(opt.subKey, opt.defaultSub)}
                       </span>
                     </button>
                   );
@@ -150,7 +164,7 @@ export default function LoginPage() {
               </div>
               {selectedRole === "HELPER" && (
                 <p className="mt-2 text-[11px] text-[#477DA8] font-medium">
-                  Helper accounts require Admin approval before accessing the Helper Dashboard.
+                  {t("auth.helper_pending_note", "Helper accounts require Admin approval before accessing the Helper Dashboard.")}
                 </p>
               )}
               {selectedRole === "ADMIN" && (
@@ -207,7 +221,7 @@ export default function LoginPage() {
                       }}
                       className="text-[11px] font-semibold text-[#477DA8] hover:text-[#172F4D] hover:underline"
                     >
-                      Forgot password?
+                      {t("auth.forgot_password", "Forgot password?")}
                     </button>
                   </div>
                   <div className="relative">
@@ -241,9 +255,9 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowForgotMode(false)}
-                  className="w-full text-center text-xs text-[#71849A] hover:text-[#172F4D] font-semibold"
+                  className="w-full text-center text-xs text-[#4E6278] hover:text-[#172F4D] font-semibold"
                 >
-                  Back to Sign In
+                  {t("auth.back_to_signin", "Back to Sign In")}
                 </button>
               )}
             </form>
@@ -258,15 +272,15 @@ export default function LoginPage() {
         </Card>
 
         {/* Emergency footer disclaimer */}
-        <div className="mt-6 text-center text-xs text-[#71849A]">
-          <p className="flex items-center justify-center gap-1.5 text-red-600 font-semibold">
-            <PhoneCall className="w-3.5 h-3.5 text-red-600" /> Dial 1930 for immediate cyber fraud emergency
+        <div className="mt-6 text-center text-xs text-[#4E6278]">
+          <p className="flex items-center justify-center gap-1.5 text-red-700 font-semibold">
+            <PhoneCall className="w-3.5 h-3.5 text-red-700" /> Dial 1930 for immediate cyber fraud emergency
           </p>
-          <p className="mt-1 text-[11px] text-[#8CA0B3]">
+          <p className="mt-1 text-[11px] text-[#4E6278]">
             GoldenHour never asks for or stores UPI PINs, OTPs, or CVVs.
           </p>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

@@ -1,7 +1,9 @@
+import concurrent.futures
 import os
 import re
 import json
 import base64
+import time
 from typing import Dict, Any, Optional, List
 from datetime import datetime
 from app.core.config import settings
@@ -78,6 +80,7 @@ class ClaudeService:
                 response = self.client.messages.create(
                     model=settings.ANTHROPIC_MODEL,
                     max_tokens=1024,
+                    timeout=4.5,
                     system=system_prompt,
                     messages=[
                         {
@@ -771,10 +774,9 @@ class ClaudeService:
         """
         Processes multiple intake screenshots (receipts, SMS, WhatsApp chats, bank receipts)
         using Claude Vision and/or genuine OCR and regex patterns.
-        Aggregates incident title, scam category, narrative description, transaction date/time,
-        12-digit UTR, beneficiary UPI VPA, and fraudster phone number.
-        Strictly prevents hallucination: fields not found remain None with clear missing flags.
+        Parallelizes multi-file extraction and records actual processing duration.
         """
+        t_start = time.perf_counter()
         all_extracted_items = []
         combined_texts = []
         
@@ -796,14 +798,23 @@ class ClaudeService:
         detected_bank = None
         best_field_confs: Dict[str, Dict[str, Any]] = {}
 
-        for item in file_items:
+        def _analyze_one(item_obj: dict) -> Dict[str, Any]:
+            p = item_obj.get("local_path") or item_obj.get("storage_path") or ""
+            ct = item_obj.get("content_type", "image/png")
+            return self.analyze_evidence(file_path=p, mime_type=ct)
+
+        if len(file_items) > 1:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(file_items))) as pool:
+                analyses = list(pool.map(_analyze_one, file_items))
+        else:
+            analyses = [_analyze_one(item) for item in file_items]
+
+        for item, analysis in zip(file_items, analyses):
             path = item.get("local_path") or item.get("storage_path") or ""
             filename = item.get("original_filename", "evidence.png")
             evidence_id = item.get("evidence_id", "")
             content_type = item.get("content_type", "image/png")
 
-            # Analyze single screenshot
-            analysis = self.analyze_evidence(file_path=path, mime_type=content_type)
             tx = analysis.get("transaction", {})
             raw_summary = analysis.get("raw_text_summary", "")
             combined_texts.append(raw_summary)
@@ -1143,9 +1154,11 @@ class ClaudeService:
         ]
         requires_manual_verification = bool(low_confidence_fields or conflict_warnings or quality_warnings)
 
+        elapsed_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
         debug_diagnostics = {
             "engine_used": "windows_native_ocr" if WINSDK_AVAILABLE else "paddleocr",
             "files_processed": len(file_items),
+            "extraction_duration_ms": elapsed_ms,
             "raw_ocr_length": len(" ".join(combined_texts)),
             "claude_vision_active": bool(self.client is not None),
             "extracted_parameters_count": sum(1 for v in [best_utr, best_beneficiary_upi, best_amount, best_timestamp, best_fraudster_phone] if v is not None),

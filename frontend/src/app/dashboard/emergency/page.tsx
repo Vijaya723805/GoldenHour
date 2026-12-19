@@ -35,6 +35,7 @@ import {
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { VoiceReader } from "@/components/ui/voice-reader";
 import { GoldenHourTimer } from "@/components/dashboard/golden-hour-timer";
 import { useAuth } from "@/context/auth-context";
 import { useLanguage } from "@/context/language-context";
@@ -660,6 +661,15 @@ export default function EmergencyResponseDashboardPage() {
             <p className="text-xs text-[#477DA8] mt-0.5 max-w-xl">
               Connects directly with the MHA Cyber Crime Cell to freeze fraudulent beneficiary wallets/accounts across banks.
             </p>
+            <VoiceReader
+              compact
+              className="mt-2.5"
+              label={t("tts.listen_instructions", "Listen to Emergency Instructions")}
+              text={`${t("nav.helpline", "National Cyber Helpline: Dial 1930")}. ${t(
+                "nav.emergency_banner_text",
+                "Action in the first 2 hours gives the highest chance to freeze stolen funds."
+              )} ${tracking?.important_next_actions?.join(". ") || ""}`}
+            />
           </div>
         </div>
 

@@ -25,13 +25,38 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<Language>("en");
 
   useEffect(() => {
-    const saved = localStorage.getItem("goldenhour_lang") as Language;
-    if (saved && (saved === "en" || saved === "te" || saved === "hi")) {
-      setLanguageState(saved);
-      if (typeof document !== "undefined") {
-        document.documentElement.lang = saved;
+    const syncFromStorage = () => {
+      const saved = localStorage.getItem("goldenhour_lang") as Language;
+      if (saved && (saved === "en" || saved === "te" || saved === "hi")) {
+        setLanguageState(saved);
+        if (typeof document !== "undefined") {
+          document.documentElement.lang = saved;
+        }
       }
-    }
+    };
+    syncFromStorage();
+
+    const onCustomLang = (e: Event) => {
+      const detail = (e as CustomEvent<Language>).detail;
+      if (detail && (detail === "en" || detail === "te" || detail === "hi")) {
+        setLanguageState(detail);
+        if (typeof document !== "undefined") {
+          document.documentElement.lang = detail;
+        }
+      }
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "goldenhour_lang") {
+        syncFromStorage();
+      }
+    };
+
+    window.addEventListener("goldenhour_lang_change", onCustomLang);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("goldenhour_lang_change", onCustomLang);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
   const setLanguage = (lang: Language) => {

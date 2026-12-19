@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Shield, Lock, Mail, User, Phone, Building, Globe, ArrowRight, AlertCircle, PhoneCall, HeartHandshake, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { LanguageSelector } from "@/components/ui/language-selector";
 import { useAuth, getRoleHomeRoute } from "@/context/auth-context";
 import { useLanguage } from "@/context/language-context";
 import { Language } from "@/types";
@@ -30,6 +31,10 @@ export default function RegisterPage() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    setSelectedLanguage(language);
+  }, [language]);
 
   useEffect(() => {
     if (isAuthenticated && user) {
@@ -90,9 +95,13 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F1F6FB] flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden">
+    <main className="min-h-screen bg-[#F1F6FB] flex flex-col justify-center py-8 sm:py-12 px-2 sm:px-6 lg:px-8 relative overflow-hidden">
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-96 h-96 bg-[#E1F1FB] rounded-full blur-3xl pointer-events-none opacity-70" />
       <div className="absolute bottom-10 left-10 w-80 h-80 bg-[#E5F0F8] rounded-full blur-3xl pointer-events-none" />
+
+      <div className="sm:mx-auto sm:w-full sm:max-w-lg px-4 mb-3 flex justify-end relative z-10">
+        <LanguageSelector />
+      </div>
 
       {/* Brand header */}
       <div className="sm:mx-auto sm:w-full sm:max-w-lg text-center space-y-2 mb-6 relative z-10">
@@ -104,9 +113,9 @@ export default function RegisterPage() {
             Golden<span className="text-[#477DA8]">Hour</span>
           </span>
         </Link>
-        <h2 className="text-xl font-bold text-[#172F4D]">
+        <h1 className="text-xl font-bold text-[#172F4D]">
           {t("auth.register_title", "Create Citizen Account")}
-        </h2>
+        </h1>
         <p className="text-xs text-[#71849A]">
           {t("auth.register_subtitle", "Join India's AI-Powered UPI Fraud Defense Network")}
         </p>
@@ -254,7 +263,7 @@ export default function RegisterPage() {
               {/* Bank & Language */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#172F4D] mb-1.5">
+                  <label htmlFor="register-bank-select" className="block text-xs font-semibold text-[#172F4D] mb-1.5">
                     {t("auth.bank", "Primary Bank")}
                   </label>
                   <div className="relative">
@@ -262,6 +271,8 @@ export default function RegisterPage() {
                       <Building className="w-4 h-4" />
                     </div>
                     <select
+                      id="register-bank-select"
+                      aria-label={t("auth.bank", "Primary Bank")}
                       value={bankName}
                       onChange={(e) => setBankName(e.target.value)}
                       className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] text-sm text-[#172F4D] focus:outline-none focus:border-[#172F4D] focus:bg-white transition-colors"
@@ -279,7 +290,7 @@ export default function RegisterPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#172F4D] mb-1.5">
+                  <label htmlFor="register-lang-select" className="block text-xs font-semibold text-[#172F4D] mb-1.5">
                     {t("auth.language", "Preferred Language")}
                   </label>
                   <div className="relative">
@@ -287,6 +298,8 @@ export default function RegisterPage() {
                       <Globe className="w-4 h-4" />
                     </div>
                     <select
+                      id="register-lang-select"
+                      aria-label={t("auth.language", "Preferred Language")}
                       value={selectedLanguage}
                       onChange={(e) => setSelectedLanguage(e.target.value as Language)}
                       className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] text-sm text-[#172F4D] focus:outline-none focus:border-[#172F4D] focus:bg-white transition-colors"
@@ -408,15 +421,15 @@ export default function RegisterPage() {
         </Card>
 
         {/* Emergency disclaimer */}
-        <div className="mt-6 text-center text-xs text-[#71849A]">
-          <p className="flex items-center justify-center gap-1.5 text-red-600 font-semibold">
-            <PhoneCall className="w-3.5 h-3.5 text-red-600" /> Dial 1930 for immediate cyber fraud emergency
+        <div className="mt-6 text-center text-xs text-[#4E6278]">
+          <p className="flex items-center justify-center gap-1.5 text-red-700 font-semibold">
+            <PhoneCall className="w-3.5 h-3.5 text-red-700" /> Dial 1930 for immediate cyber fraud emergency
           </p>
-          <p className="mt-1 text-[11px] text-[#8CA0B3]">
+          <p className="mt-1 text-[11px] text-[#4E6278]">
             GoldenHour never asks for or stores UPI PINs, OTPs, or CVVs.
           </p>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

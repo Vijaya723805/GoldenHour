@@ -14,16 +14,29 @@
   --primary-navy: #172F4D;
   --secondary-blue: #477DA8;
   --main-text: #172F4D;
-  --muted-text: #71849A;
+  --muted-text: #4E6278;
   --button-hover: #1D3B60;
 }
 
+html,
 body {
+  max-width: 100%;
+  overflow-x: clip;
   color: var(--main-text);
   background: var(--background);
   font-feature-settings: "rlig" 1, "calt" 1;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Enforce WCAG AA >= 4.5:1 text contrast on muted slate utilities */
+.text-\[\#71849A\],
+.text-\[\#8CA0B3\] {
+  color: #4E6278;
+}
+
+.text-\[\#477DA8\] {
+  color: #2F608B;
 }
 
 /* Custom subtle scrollbar */

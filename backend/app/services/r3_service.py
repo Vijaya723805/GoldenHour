@@ -846,7 +846,7 @@ class R3Service:
                     title=title,
                     fraud_category=cat,
                     fraud_description=desc,
-                    incident_date=dt,
+                    incident_date=dt.isoformat() if hasattr(dt, "isoformat") else str(dt),
                     transaction_id_utr=row["transaction_id_utr"],
                     amount_lost=amt,
                     beneficiary_upi_id=upi,

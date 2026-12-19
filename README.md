@@ -93,54 +93,58 @@
 ## 🛠️ Installation & Setup
 
 ### Prerequisites
-- Python **3.10+** (tested with Python 3.13)
+- Python **3.10+** (tested with Python 3.12)
 - Node.js **18+** and npm
-- Windows, macOS, or Linux
+- Optional: Docker Desktop (`docker compose up --build`)
+
+---
+
+### Quick Start (Single Command)
+
+From the `GoldenHour` repository root:
+
+```powershell
+# Windows (PowerShell) — checks Supabase migration status and starts Backend (:8001) + Frontend (:3000)
+.\start.ps1
+```
+
+```bash
+# Linux / macOS
+chmod +x start.sh && ./start.sh
+```
+
+```bash
+# Or start both services via Docker Compose
+docker compose up --build
+```
 
 ---
 
 ### 1. Backend Setup
 
 ```powershell
-# Navigate to backend directory
 cd backend
-
-# Create virtual environment
 python -m venv venv
-
-# Activate (Windows PowerShell)
-.\venv\Scripts\Activate.ps1
-# Activate (Linux / macOS)
-# source venv/bin/activate
-
-# Install dependencies
+.\venv\Scripts\Activate.ps1   # Linux/macOS: source venv/bin/activate
 pip install -r requirements.txt
-
-# Start FastAPI backend on port 8001
-uvicorn main:app --host 0.0.0.0 --port 8001 --reload
+uvicorn main:app --host 0.0.0.0 --port 8001 --reload --reload-dir app
 ```
 
 Backend endpoints:
 | URL | Purpose |
 |---|---|
 | `http://localhost:8001/api/v1` | API base |
+| `http://localhost:8001/api/v1/health` | Health & live migration status |
 | `http://localhost:8001/api/v1/docs` | Interactive Swagger UI |
 | `http://localhost:8001/api/v1/redoc` | ReDoc specification |
-
-> **Note:** After every backend restart, all users must **log in again** — the token store is in-memory for the demo.
 
 ---
 
 ### 2. Frontend Setup
 
 ```powershell
-# Navigate to frontend directory
 cd frontend
-
-# Install dependencies
 npm install
-
-# Start Next.js dev server on port 3000
 npm run dev -- -H 127.0.0.1
 ```
 
@@ -166,6 +170,11 @@ Frontend will be live at: **`http://127.0.0.1:3000`**
 | `SUPABASE_BUCKET_EVIDENCE` | `evidence-vault` | Private storage bucket for evidence screenshots. |
 | `MAX_UPLOAD_SIZE_MB` | `15` | Max upload size per evidence file (MB). |
 | `UPLOAD_DIR` | `uploads` | Local disk storage for evidence files. |
+| `SUPABASE_ACCESS_TOKEN` | *(Optional, DDL migrations)* | Server-only Supabase Personal Access Token for `scripts/migrate_supabase.py apply`. |
+| `SUPABASE_DB_URL` | *(Optional, DDL migrations)* | Alternative Postgres URI (with `psql`) for `scripts/migrate_supabase.py apply`. |
+| `AUTO_APPLY_MIGRATIONS` | `False` | Auto-apply pending `supabase/migrations/` at startup when set `True`. |
+| `RATE_LIMIT_ENABLED` | `True` | Sliding-window HTTP `429` protection across auth, uploads, AI extraction, and writes. |
+| `RATE_LIMIT_LOGIN_MAX` | `10` | Max login attempts per 60s window (`RATE_LIMIT_UPLOAD_MAX=20`, `RATE_LIMIT_EXTRACTION_MAX=20`, `RATE_LIMIT_COMPLAINT_MAX=15`). |
 
 ### Frontend (`frontend/.env.local`)
 
@@ -173,15 +182,30 @@ Frontend will be live at: **`http://127.0.0.1:3000`**
 |---|:---:|---|
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8001/api/v1` | FastAPI backend base URL. |
 | `NEXT_PUBLIC_APP_NAME` | `"GoldenHour"` | Platform branding. |
+| `NEXT_PUBLIC_SUPABASE_URL` | *(Optional)* | Public Supabase project URL for client session state. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | *(Optional)* | Public Supabase anon key (never place `SUPABASE_SERVICE_ROLE_KEY` in frontend env). |
 
-### Supabase setup
+### Automated Supabase Database Migrations
 
-1. Apply `docs/SUPABASE_SCHEMA.sql` in the Supabase SQL Editor. The schema is idempotent and preserves existing rows.
-2. Set `SUPABASE_URL`, `SUPABASE_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in `backend/.env`, then restart the backend.
-3. New fraud cases and their evidence metadata are written to `public.fraud_cases` and `public.evidence_files`; case reads come from Supabase.
-4. To import existing local JSON records and files, run `python scripts/migrate_to_supabase.py` from the `backend` directory.
+All version-controlled, idempotent SQL migrations live in `supabase/migrations/` (`20261219000001_core_schema.sql`, `20261219000002_rbac_assistance_r3.sql`, `20261219000003_migration_tracking_and_sync.sql`, `20261220000001_r4_audit_and_security_rls.sql`):
 
-The service-role key is required because the backend performs server-side writes. It bypasses RLS, so keep it backend-only; the API scopes case reads to the authenticated user's ID and applies ownership checks before updates. Without Supabase configuration, the app continues using local JSON storage. If Supabase is configured without the service-role key, case writes fail with a configuration error instead of silently appearing to succeed locally.
+```powershell
+cd backend
+
+# Check live migration, table, column, and RPC status
+.\venv\Scripts\python.exe scripts\migrate_supabase.py status
+
+# Strict CI/deploy check (exits 2 if any migrations or objects are pending)
+.\venv\Scripts\python.exe scripts\migrate_supabase.py status --strict
+
+# Preview pending migrations without modifying the database
+.\venv\Scripts\python.exe scripts\migrate_supabase.py apply --dry-run
+
+# Apply pending migrations transactionally (requires SUPABASE_ACCESS_TOKEN or SUPABASE_DB_URL in backend/.env)
+.\venv\Scripts\python.exe scripts\migrate_supabase.py apply
+```
+
+The service-role key, access tokens, and DB URLs stay strictly server-side in `backend/.env`. All API routes enforce server-verified RBAC (`VICTIM`, `HELPER`, `ADMIN`) and victim ownership isolation alongside Supabase RLS.
 | `NEXT_PUBLIC_CYBER_HELPLINE` | `"1930"` | National toll-free helpline number. |
 
 ---
@@ -242,46 +266,31 @@ The service-role key is required because the backend performs server-side writes
 
 ---
 
-## 🧪 Testing
+## 🧪 Testing & Coverage
 
-Run the automated integration test suites (with backend venv active):
+Run automated R4 security, R5 accessibility/NFR, and end-to-end integration tests (with backend venv active):
 
 ```powershell
-# Module 7 Integration Test
-python backend\test_module_7.py
+cd backend
 
-# Master 15-Category Integration Test Suite
-python backend\test_final_integration.py
+# R4 Security, RBAC, Validation, Rate Limiting & Audit Suite (7 tests)
+.\venv\Scripts\python.exe -m unittest test_r4_security.py -v
+
+# R5 / NFR Performance (<5s extraction), Trilingual PDFs/Assistant, & Full Victim E2E Suite (4 tests)
+.\venv\Scripts\python.exe -m unittest test_r5_nfr.py -v
+
+# Run both suites together
+.\venv\Scripts\python.exe -m unittest test_r4_security.py test_r5_nfr.py -v
+
+# Realistic 80-screenshot OCR & Field Accuracy Benchmark
+.\venv\Scripts\python.exe evaluation\evaluate_realistic.py
 ```
 
-### Expected output
+Frontend checks (from `frontend/`):
 
+```powershell
+.\node_modules\.bin\tsc.cmd --noEmit
 ```
-================================================================================
-🛡️  GOLDENHOUR FINAL SYSTEM INTEGRATION & QA TEST SUITE
-    Comprehensive testing across all 7 modules and 15 QA categories
-================================================================================
-  •  1 Auth And Login:            [PASSED]
-  •  2 Evidence Upload:           [PASSED]
-  •  3 Ocr Extraction:            [PASSED]
-  •  4 Ai Extraction:             [PASSED]
-  •  5 Missing Field Detection:   [PASSED]
-  •  6 Conflicts Detection:       [PASSED]
-  •  7 Manual Corrections:        [PASSED]
-  •  8 Complaint Generation:      [PASSED]
-  •  9 Pdf Downloads:             [PASSED]
-  • 10 Multilingual Assistant:    [PASSED]
-  • 11 Emergency Checklist:       [PASSED]
-  • 12 Case Tracking:             [PASSED]
-  • 13 Mobile Responsiveness:     [PASSED]
-  • 14 Error Handling:            [PASSED]
-  • 15 Security Audit:            [PASSED]
-================================================================================
-🎉 ALL 15 QUALITY ASSURANCE & INTEGRATION TESTS COMPLETED SUCCESSFULLY!
-================================================================================
-```
-
-For full details see [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md).
 
 ---
 
@@ -349,6 +358,12 @@ For full details see [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md).
 - Enforces `min-height: 52px` on all buttons and interactive elements.
 - Persisted in `localStorage` — survives page refresh and navigation.
 - AI Assistant also switches to simpler, jargon-free language in this mode.
+
+### Accessibility & Trilingual Support (R5)
+- **Trilingual UI (`en`, `te`, `hi`)**: Switcher persists across navigation, reload, and sign-in across Victim, Helper, Admin, and Auth pages.
+- **Voice Output**: Web Speech API (`Play`, `Pause`, `Resume`, `Stop`) reads alerts, 1930 emergency instructions, extraction summaries, and AI assistant responses in the active language with graceful fallback notices.
+- **5-Step First-Time Onboarding**: Guided walkthrough shown once to new Victim users and replayable anytime via the **Help Guide** button in the navbar or **Profile & Settings**.
+- **360px Mobile & Contrast Compliance**: Responsive layouts prevent horizontal scrolling at 360px width, enforce keyboard focus rings (`:focus-visible`), and meet WCAG AA contrast targets.
 
 ### Responsive Design
 - Fully responsive across **Mobile** (< 640 px), **Tablet** (640–1024 px), and **Desktop** (> 1024 px).

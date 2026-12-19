@@ -164,6 +164,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem("goldenhour_token", accessToken);
       localStorage.setItem("goldenhour_user", JSON.stringify(loggedUser));
 
+      // Preserve explicitly selected UI language; only adopt profile language when none is set
+      if (typeof window !== "undefined" && !localStorage.getItem("goldenhour_lang")) {
+        const pref = loggedUser.preferred_language;
+        if (pref === "en" || pref === "te" || pref === "hi") {
+          localStorage.setItem("goldenhour_lang", pref);
+          document.documentElement.lang = pref;
+          window.dispatchEvent(new CustomEvent("goldenhour_lang_change", { detail: pref }));
+        }
+      }
+
       return { success: true, user: loggedUser };
     } catch (err: any) {
       return { success: false, error: err.message || "Failed to sign in.", code: "AUTH_ERROR" };

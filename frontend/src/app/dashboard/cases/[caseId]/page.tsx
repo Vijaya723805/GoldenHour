@@ -29,6 +29,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
+import { VoiceReader } from "@/components/ui/voice-reader";
 import { GoldenHourTimer } from "@/components/dashboard/golden-hour-timer";
 import { parseExtractedDateTimeToLocalInput, localInputToUtcIso } from "@/lib/datetime";
 import { useAuth } from "@/context/auth-context";
@@ -432,30 +433,30 @@ export default function CaseTrackingPage() {
     const isForbidden = errStatus === 403;
     const isNotFound = errStatus === 404;
     const errorTitle = isForbidden
-      ? "Access Denied"
+      ? t("case_detail.access_denied", "Access Denied")
       : isNotFound || !loadError
-      ? "Case Not Found"
-      : "Unable to Load Case";
+      ? t("case_detail.not_found", "Case Not Found")
+      : t("case_detail.load_error", "Unable to Load Case");
     const errorDesc = isForbidden
-      ? loadError?.message || "You do not have permission to view this fraud case."
+      ? loadError?.message || t("case_detail.access_denied_desc", "You do not have permission to view this fraud case.")
       : isNotFound || !loadError
-      ? "The requested case could not be located in your profile."
+      ? t("case_detail.not_found_desc", "The requested case could not be located in your profile.")
       : loadError.message;
 
     return (
-      <div className="p-12 text-center space-y-4 max-w-lg mx-auto bg-white rounded-2xl border border-[#DCE7F0] shadow-card">
+      <div className="p-8 sm:p-12 text-center space-y-4 max-w-lg mx-auto bg-white rounded-2xl border border-[#DCE7F0] shadow-card">
         <AlertCircle className="w-12 h-12 text-red-600 mx-auto" />
         <h2 className="text-xl font-bold text-[#172F4D]">{errorTitle}</h2>
-        <p className="text-xs text-[#71849A]">{errorDesc}</p>
-        <div className="flex items-center justify-center gap-2 pt-1">
+        <p className="text-xs text-[#4E6278]">{errorDesc}</p>
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
           {!isForbidden && !isNotFound && (
             <Button variant="primary" size="sm" onClick={loadCaseData} className="bg-[#172F4D] text-white">
               <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
-              Retry
+              {t("case_detail.retry", "Retry")}
             </Button>
           )}
           <Link href="/dashboard/cases">
-            <Button variant="secondary" size="sm">{t("cases.back_to_cases", "Back to My Cases")}</Button>
+            <Button variant="secondary" size="sm">{t("case_detail.back_to_cases", "Back to My Cases")}</Button>
           </Link>
         </div>
       </div>
@@ -494,13 +495,18 @@ export default function CaseTrackingPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <VoiceReader
+            compact
+            label={t("tts.play", "Listen")}
+            text={`${tracking.case_number}. ${tracking.title}. ${tracking.important_next_actions.join(". ")}`}
+          />
           <Button
             variant="ghost"
             size="sm"
             onClick={loadCaseData}
             isLoading={isLoading}
-            className="text-xs text-[#71849A] hover:text-[#172F4D] hover:bg-[#E1F1FB] border border-[#DCE7F0]"
+            className="text-xs text-[#4E6278] hover:text-[#172F4D] hover:bg-[#E1F1FB] border border-[#DCE7F0]"
           >
             <RefreshCw className="w-3.5 h-3.5 mr-1 text-[#172F4D]" />
             {t("common.refresh", "Refresh")}

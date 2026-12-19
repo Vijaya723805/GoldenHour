@@ -9,7 +9,9 @@ import {
   Globe, 
   ShieldCheck, 
   Save, 
-  AlertCircle
+  AlertCircle,
+  Sparkles,
+  Play
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -254,6 +256,32 @@ export default function ProfilePage() {
                 "profile.security_notice",
                 "Zero-PIN Security Policy: GoldenHour never asks for or stores UPI PINs, OTPs, or passwords."
               )}
+            </CardContent>
+          </Card>
+
+          <Card className="border-[#DCE7F0] bg-white shadow-card">
+            <CardHeader className="pb-3 border-b border-[#DCE7F0]">
+              <div className="flex items-center gap-2 text-[#172F4D]">
+                <Sparkles className="w-5 h-5 text-[#477DA8]" />
+                <CardTitle className="text-sm text-[#172F4D]">
+                  {t("onboarding.replay_tour", "Quick Tour / Help Guide")}
+                </CardTitle>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-3 space-y-3 text-xs text-[#4E6278] leading-relaxed">
+              <p>
+                {t("onboarding.replay_desc", "Review the 5-step GoldenHour response guide anytime.")}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => window.dispatchEvent(new CustomEvent("goldenhour_open_onboarding"))}
+                className="w-full border-[#DCE7F0] text-[#172F4D] font-semibold"
+              >
+                <Play className="w-3.5 h-3.5 mr-1.5 text-[#477DA8]" />
+                {t("onboarding.replay_tour", "Replay Quick Guide")}
+              </Button>
             </CardContent>
           </Card>
         </div>

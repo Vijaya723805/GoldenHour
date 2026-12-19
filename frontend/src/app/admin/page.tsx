@@ -31,6 +31,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { LanguageSelector } from "@/components/ui/language-selector";
 import { useAuth } from "@/context/auth-context";
 import { useLanguage } from "@/context/language-context";
 import {
@@ -69,7 +70,7 @@ import { AdminSettingsTab } from "@/components/admin/AdminSettingsTab";
 
 export default function AdminDashboardPage() {
   const { user, token, logout } = useAuth();
-  const { formatCurrency, formatDateTime } = useLanguage();
+  const { t, formatCurrency, formatDateTime } = useLanguage();
   const router = useRouter();
 
   const [activeSection, setActiveSection] = useState<AdminSection>("dashboard");
@@ -336,45 +337,45 @@ export default function AdminDashboardPage() {
     badge?: string | number;
     badgeTone?: "navy" | "amber";
   }> = [
-    { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { id: "analytics", label: "Analytics", icon: BarChart3 },
+    { id: "dashboard", label: t("admin.nav_dashboard", "Dashboard"), icon: LayoutDashboard },
+    { id: "analytics", label: t("admin.nav_analytics", "Analytics"), icon: BarChart3 },
     {
       id: "clusters",
-      label: "Fraud Clusters",
+      label: t("admin.nav_clusters", "Fraud Clusters"),
       icon: ShieldAlert,
       badge: insights?.clusters.length ?? 0,
       badgeTone: "navy",
     },
     {
       id: "alerts",
-      label: "Awareness Alerts",
+      label: t("admin.nav_alerts", "Awareness Alerts"),
       icon: Bell,
       badge: analytics?.alerts_active ?? 0,
       badgeTone: "amber",
     },
     {
       id: "cases",
-      label: "Case Management",
+      label: t("admin.nav_cases", "Case Management"),
       icon: FolderLock,
       badge: casesData.total,
       badgeTone: "navy",
     },
     {
       id: "helpers",
-      label: "Helper Management",
+      label: t("admin.nav_helpers", "Helper Management"),
       icon: Users,
       badge: pendingHelpersCount > 0 ? `${pendingHelpersCount} pending` : helpers.length,
       badgeTone: pendingHelpersCount > 0 ? "amber" : "navy",
     },
     {
       id: "assistance",
-      label: "Assistance Monitor",
+      label: t("admin.nav_assistance", "Assistance Monitor"),
       icon: HeartHandshake,
       badge: assistanceList.length,
       badgeTone: "navy",
     },
-    { id: "audit", label: "Audit Trail", icon: ShieldCheck },
-    { id: "settings", label: "Settings", icon: Settings },
+    { id: "audit", label: t("admin.nav_audit", "Audit Trail"), icon: ShieldCheck },
+    { id: "settings", label: t("admin.nav_settings", "Settings"), icon: Settings },
   ];
 
   const sectionMeta: Record<AdminSection, { title: string; subtitle: string }> = {
@@ -653,6 +654,7 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <LanguageSelector compact />
             <Button
               variant="outline"
               size="sm"
@@ -661,7 +663,7 @@ export default function AdminDashboardPage() {
               className="text-xs border-[#DCE7F0] bg-white text-[#172F4D]"
             >
               <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
-              Refresh
+              {t("common.refresh", "Refresh")}
             </Button>
             <Button
               variant="outline"
