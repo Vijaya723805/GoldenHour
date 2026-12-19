@@ -4,16 +4,39 @@ import json
 from pathlib import Path
 from datetime import datetime, timedelta
 from typing import Dict, Any, Optional
-from app.schemas.auth import UserProfile, UserRegisterRequest, UserLoginRequest, ProfileUpdateRequest, LanguagePreference
+from app.schemas.auth import (
+    UserProfile,
+    UserRegisterRequest,
+    UserLoginRequest,
+    ProfileUpdateRequest,
+    LanguagePreference,
+    UserRole,
+    HelperStatus,
+)
 from app.db.supabase_client import db_manager
 
 USER_STORE_FILE = Path(__file__).resolve().parent.parent.parent / "uploads" / "users_store.json"
 TOKEN_STORE_FILE = Path(__file__).resolve().parent.parent.parent / "uploads" / "tokens_store.json"
 
 
+class EmailAlreadyExistsError(ValueError):
+    """Raised when registration uses an email already present in Supabase Auth or legacy store."""
+    pass
+
+
+class LegacyRecoveryRequiredError(ValueError):
+    """Raised when a pre-Supabase local user exists but has not set a Supabase Auth password yet."""
+    pass
+
+
+class RoleAccessDeniedError(PermissionError):
+    """Raised when role verification, helper approval, or account status blocks access."""
+    pass
+
+
 class AuthService:
     def __init__(self):
-        # In-memory mock database for fallback and local hackathon execution
+        # Local fallback store (preserved for offline fallback & legacy migration reference)
         self._mock_users: Dict[str, Dict[str, Any]] = {}
         self._mock_tokens: Dict[str, str] = {}
         self._seed_demo_user()
@@ -24,23 +47,70 @@ class AuthService:
         return hashlib.sha256(password.encode("utf-8")).hexdigest()
 
     def _seed_demo_user(self):
-        """Pre-seeds a realistic fictional user for hackathon testing."""
-        demo_id = "user_demo_772"
+        """Pre-seeds realistic fictional Victim, Approved Helper, and Admin accounts for local fallback testing."""
+        now = datetime.now()
         demo_user = UserProfile(
-            id=demo_id,
+            id="user_demo_772",
             email="victim.demo@goldenhour.in",
             full_name="Vikramaditya Sharma",
             phone_number="+919876543210",
             bank_name="Axis Bank",
             preferred_language=LanguagePreference.ENGLISH,
-            created_at=datetime.now() - timedelta(days=12),
-            updated_at=datetime.now(),
+            role=UserRole.VICTIM,
+            helper_status=HelperStatus.NONE,
+            is_active=True,
+            created_at=now - timedelta(days=12),
+            updated_at=now,
             email_notifications=True,
-            sms_notifications=True
+            sms_notifications=True,
         )
         self._mock_users[demo_user.email] = {
             "profile": demo_user,
-            "password_hash": self._hash_password("Demo@1234")
+            "password_hash": self._hash_password("Demo@1234"),
+        }
+
+        demo_helper = UserProfile(
+            id="helper_demo_101",
+            email="helper.demo@goldenhour.in",
+            full_name="Meera Krishnan",
+            phone_number="+919811223344",
+            bank_name="HDFC Bank",
+            preferred_language=LanguagePreference.ENGLISH,
+            role=UserRole.HELPER,
+            helper_status=HelperStatus.APPROVED,
+            is_active=True,
+            helper_organization="CyberSahayak Legal & Banking Aid",
+            helper_specialization="UPI Lien & 1930 Escalation",
+            helper_bio="Certified cyber-fraud volunteer assisting victims with 1930 filing and bank nodal lien requests.",
+            approved_at=now - timedelta(days=10),
+            created_at=now - timedelta(days=15),
+            updated_at=now,
+            email_notifications=True,
+            sms_notifications=True,
+        )
+        self._mock_users[demo_helper.email] = {
+            "profile": demo_helper,
+            "password_hash": self._hash_password("Helper@1234"),
+        }
+
+        demo_admin = UserProfile(
+            id="admin_demo_001",
+            email="admin@goldenhour.in",
+            full_name="Arjun Mehta (Command Admin)",
+            phone_number="+919900112233",
+            bank_name="Reserve Cyber Cell",
+            preferred_language=LanguagePreference.ENGLISH,
+            role=UserRole.ADMIN,
+            helper_status=HelperStatus.NONE,
+            is_active=True,
+            created_at=now - timedelta(days=30),
+            updated_at=now,
+            email_notifications=True,
+            sms_notifications=True,
+        )
+        self._mock_users[demo_admin.email] = {
+            "profile": demo_admin,
+            "password_hash": self._hash_password("Admin@1234"),
         }
 
     def _save_users_to_disk(self):
@@ -69,7 +139,7 @@ class AuthService:
                             prof_data["created_at"] = datetime.fromisoformat(prof_data["created_at"])
                         if isinstance(prof_data.get("updated_at"), str):
                             prof_data["updated_at"] = datetime.fromisoformat(prof_data["updated_at"])
-                        self._mock_users[email] = {
+                        self._mock_users[email.strip().lower()] = {
                             "profile": UserProfile(**prof_data),
                             "password_hash": rec["password_hash"]
                         }
@@ -94,10 +164,346 @@ class AuthService:
         except Exception as e:
             print(f"[AuthService] Could not load tokens: {e}")
 
+    def _db_client(self):
+        """Returns admin_client (backend-only) for profile sync when available, else anon client."""
+        return db_manager.admin_client or db_manager.client
+
+    def _find_supabase_auth_user_by_email(self, email: str):
+        """Finds an existing Supabase Auth user by email using backend-only admin_client."""
+        if not db_manager.admin_client:
+            return None
+        try:
+            users = db_manager.admin_client.auth.admin.list_users()
+            target = email.strip().lower()
+            for u in users:
+                if (getattr(u, "email", "") or "").strip().lower() == target:
+                    return u
+        except Exception:
+            pass
+        return None
+
+    @staticmethod
+    def _parse_dt(val: Any) -> Optional[datetime]:
+        if isinstance(val, datetime):
+            return val
+        if isinstance(val, str) and val.strip():
+            try:
+                return datetime.fromisoformat(val.replace("Z", "+00:00"))
+            except Exception:
+                return None
+        return None
+
+    def _row_to_profile(
+        self,
+        row: Dict[str, Any],
+        app_meta: Optional[Dict[str, Any]] = None,
+        legacy_prof: Optional[UserProfile] = None,
+    ) -> UserProfile:
+        meta = app_meta or {}
+        raw_role = row.get("role") or meta.get("role") or (legacy_prof.role.value if legacy_prof else "VICTIM")
+        raw_h_status = (
+            row.get("helper_status")
+            or meta.get("helper_status")
+            or (legacy_prof.helper_status.value if legacy_prof else "NONE")
+        )
+        try:
+            role_val = UserRole(str(raw_role).upper())
+        except Exception:
+            role_val = UserRole.VICTIM
+        try:
+            h_status_val = HelperStatus(str(raw_h_status).upper())
+        except Exception:
+            h_status_val = HelperStatus.NONE
+
+        is_active = row.get("is_active")
+        if is_active is None:
+            is_active = meta.get("is_active", legacy_prof.is_active if legacy_prof else True)
+
+        return UserProfile(
+            id=str(row["id"]),
+            email=row["email"],
+            full_name=row["full_name"],
+            phone_number=row["phone_number"],
+            bank_name=row["bank_name"],
+            preferred_language=LanguagePreference(row.get("preferred_language") or "en"),
+            role=role_val,
+            helper_status=h_status_val,
+            is_active=bool(is_active),
+            helper_organization=row.get("helper_organization") or meta.get("helper_organization") or (legacy_prof.helper_organization if legacy_prof else None),
+            helper_specialization=row.get("helper_specialization") or meta.get("helper_specialization") or (legacy_prof.helper_specialization if legacy_prof else None),
+            helper_bio=row.get("helper_bio") or meta.get("helper_bio") or (legacy_prof.helper_bio if legacy_prof else None),
+            approved_at=self._parse_dt(row.get("approved_at") or meta.get("approved_at")),
+            approved_by=row.get("approved_by") or meta.get("approved_by"),
+            created_at=self._parse_dt(row.get("created_at")) or datetime.now(),
+            updated_at=self._parse_dt(row.get("updated_at")) or datetime.now(),
+            email_notifications=row.get("email_notifications", True),
+            sms_notifications=row.get("sms_notifications", True),
+            legacy_user_id=row.get("legacy_user_id"),
+            needs_password_reset=bool(row.get("needs_password_reset", False)),
+        )
+
+    def _sync_supabase_app_metadata(self, supa_user_id: str, profile: UserProfile) -> None:
+        """Persists authoritative role & helper approval metadata in Supabase Auth app_metadata (server-only)."""
+        if not db_manager.admin_client:
+            return
+        try:
+            db_manager.admin_client.auth.admin.update_user_by_id(
+                supa_user_id,
+                {
+                    "app_metadata": {
+                        "role": profile.role.value,
+                        "helper_status": profile.helper_status.value,
+                        "is_active": profile.is_active,
+                        "helper_organization": profile.helper_organization,
+                        "helper_specialization": profile.helper_specialization,
+                        "helper_bio": profile.helper_bio,
+                        "approved_at": profile.approved_at.isoformat() if profile.approved_at else None,
+                        "approved_by": profile.approved_by,
+                    }
+                },
+            )
+        except Exception as e:
+            print(f"[AuthService] Supabase app_metadata sync note: {e}")
+
+    def _fetch_or_upsert_supabase_profile(
+        self,
+        supa_user_id: str,
+        email: str,
+        fallback_meta: Optional[Dict[str, Any]] = None,
+        app_meta: Optional[Dict[str, Any]] = None,
+    ) -> UserProfile:
+        """
+        Retrieves the user profile from Supabase `public.profiles` by Supabase Auth user ID.
+        Authoritative role/helper_status is read from `profiles` or server-only `app_metadata`.
+        """
+        client = self._db_client()
+        normalized_email = email.strip().lower()
+        legacy_rec = self._mock_users.get(normalized_email)
+        legacy_prof: Optional[UserProfile] = legacy_rec.get("profile") if legacy_rec else None
+        meta = fallback_meta or {}
+        a_meta = app_meta or {}
+
+        if not a_meta and db_manager.admin_client:
+            try:
+                u_obj = db_manager.admin_client.auth.admin.get_user_by_id(supa_user_id)
+                if u_obj and getattr(u_obj, "user", None):
+                    a_meta = getattr(u_obj.user, "app_metadata", None) or {}
+            except Exception:
+                pass
+
+        if client:
+            try:
+                existing = (
+                    client.table("profiles")
+                    .select("*")
+                    .eq("id", supa_user_id)
+                    .limit(1)
+                    .execute()
+                )
+                if existing.data:
+                    prof = self._row_to_profile(existing.data[0], app_meta=a_meta, legacy_prof=legacy_prof)
+                    self._mock_users[normalized_email] = {
+                        "profile": prof,
+                        "password_hash": legacy_rec.get("password_hash", "") if legacy_rec else "",
+                    }
+                    return prof
+            except Exception as e:
+                print(f"[AuthService] Supabase profile fetch note: {e}")
+
+        full_name = (
+            meta.get("full_name")
+            or (legacy_prof.full_name if legacy_prof else None)
+            or "Citizen User"
+        )
+        phone_number = (
+            meta.get("phone_number")
+            or (legacy_prof.phone_number if legacy_prof else None)
+            or "+910000000000"
+        )
+        bank_name = (
+            meta.get("bank_name")
+            or (legacy_prof.bank_name if legacy_prof else None)
+            or "Primary Bank"
+        )
+        pref_lang = (
+            meta.get("preferred_language")
+            or (legacy_prof.preferred_language.value if legacy_prof else "en")
+        )
+        raw_role = a_meta.get("role") or (legacy_prof.role.value if legacy_prof else "VICTIM")
+        raw_h_status = a_meta.get("helper_status") or (legacy_prof.helper_status.value if legacy_prof else "NONE")
+        role_val = UserRole(raw_role) if raw_role in ("VICTIM", "HELPER", "ADMIN") else UserRole.VICTIM
+        h_status_val = HelperStatus(raw_h_status) if raw_h_status in ("NONE", "PENDING", "APPROVED", "REJECTED", "DEACTIVATED") else HelperStatus.NONE
+        legacy_id = legacy_prof.id if (legacy_prof and legacy_prof.id != supa_user_id) else None
+
+        now = datetime.now()
+        profile = UserProfile(
+            id=supa_user_id,
+            email=normalized_email,
+            full_name=full_name,
+            phone_number=phone_number,
+            bank_name=bank_name,
+            preferred_language=LanguagePreference(pref_lang if pref_lang in ("en", "te", "hi") else "en"),
+            role=role_val,
+            helper_status=h_status_val,
+            is_active=bool(a_meta.get("is_active", True)),
+            helper_organization=a_meta.get("helper_organization") or meta.get("helper_organization"),
+            helper_specialization=a_meta.get("helper_specialization") or meta.get("helper_specialization"),
+            helper_bio=a_meta.get("helper_bio") or meta.get("helper_bio"),
+            created_at=legacy_prof.created_at if legacy_prof else now,
+            updated_at=now,
+            email_notifications=legacy_prof.email_notifications if legacy_prof else True,
+            sms_notifications=legacy_prof.sms_notifications if legacy_prof else True,
+            legacy_user_id=legacy_id,
+            needs_password_reset=False,
+        )
+
+        if client:
+            base_payload = {
+                "id": supa_user_id,
+                "email": normalized_email,
+                "full_name": profile.full_name,
+                "phone_number": profile.phone_number,
+                "bank_name": profile.bank_name,
+                "preferred_language": profile.preferred_language.value,
+                "email_notifications": profile.email_notifications,
+                "sms_notifications": profile.sms_notifications,
+                "legacy_user_id": legacy_id,
+                "needs_password_reset": False,
+            }
+            extended_payload = {
+                **base_payload,
+                "role": profile.role.value,
+                "helper_status": profile.helper_status.value,
+                "is_active": profile.is_active,
+                "helper_organization": profile.helper_organization,
+                "helper_specialization": profile.helper_specialization,
+                "helper_bio": profile.helper_bio,
+            }
+            try:
+                client.table("profiles").upsert(extended_payload, on_conflict="id").execute()
+            except Exception:
+                try:
+                    client.table("profiles").upsert(base_payload, on_conflict="id").execute()
+                except Exception as e:
+                    print(f"[AuthService] Supabase profile upsert warning: {e}")
+
+        self._mock_users[normalized_email] = {
+            "profile": profile,
+            "password_hash": legacy_rec.get("password_hash", "") if legacy_rec else "",
+        }
+        self._save_users_to_disk()
+        return profile
+
+    def _verify_login_access(self, profile: UserProfile, selected_role: Optional[UserRole] = None) -> None:
+        """Enforces backend-verified role matching, active status, and Admin approval for Helpers."""
+        if not profile.is_active:
+            raise RoleAccessDeniedError("Your account has been deactivated by an administrator.")
+
+        if selected_role and profile.role != selected_role:
+            raise RoleAccessDeniedError(
+                f"Access denied: this account is registered as {profile.role.value}, not {selected_role.value}."
+            )
+
+        if profile.role == UserRole.HELPER:
+            if profile.helper_status == HelperStatus.PENDING:
+                raise RoleAccessDeniedError(
+                    "Your Helper account is awaiting Admin approval before accessing the Helper Dashboard."
+                )
+            if profile.helper_status == HelperStatus.REJECTED:
+                raise RoleAccessDeniedError(
+                    "Your Helper application was rejected by an administrator."
+                )
+            if profile.helper_status == HelperStatus.DEACTIVATED:
+                raise RoleAccessDeniedError(
+                    "Your Helper account has been deactivated by an administrator."
+                )
+            if profile.helper_status != HelperStatus.APPROVED:
+                raise RoleAccessDeniedError("Your Helper account is not approved for access.")
+
     def register(self, req: UserRegisterRequest) -> UserProfile:
         email = req.email.strip().lower()
+
+        if req.role == UserRole.ADMIN:
+            raise RoleAccessDeniedError(
+                "Admin accounts cannot be self-registered. Contact system administration."
+            )
+
+        assigned_role = req.role if req.role in (UserRole.VICTIM, UserRole.HELPER) else UserRole.VICTIM
+        assigned_helper_status = HelperStatus.PENDING if assigned_role == UserRole.HELPER else HelperStatus.NONE
+
+        if db_manager.is_connected and db_manager.client:
+            existing_supa = self._find_supabase_auth_user_by_email(email)
+            if existing_supa:
+                raise EmailAlreadyExistsError(
+                    "An account with this email address already exists. Please sign in or reset your password."
+                )
+
+            if email in self._mock_users:
+                raise EmailAlreadyExistsError(
+                    "An account with this email address already exists from before the database upgrade. "
+                    "Please sign in or use Forgot Password to verify ownership and set a new password."
+                )
+
+            user_meta = {
+                "full_name": req.full_name,
+                "phone_number": req.phone_number,
+                "bank_name": req.bank_name,
+                "preferred_language": req.preferred_language.value,
+                "helper_organization": req.helper_organization,
+                "helper_specialization": req.helper_specialization,
+                "helper_bio": req.helper_bio,
+            }
+            app_meta = {
+                "role": assigned_role.value,
+                "helper_status": assigned_helper_status.value,
+                "is_active": True,
+                "helper_organization": req.helper_organization,
+                "helper_specialization": req.helper_specialization,
+                "helper_bio": req.helper_bio,
+            }
+            supa_user = None
+            try:
+                if db_manager.admin_client:
+                    res = db_manager.admin_client.auth.admin.create_user({
+                        "email": email,
+                        "password": req.password,
+                        "email_confirm": True,
+                        "user_metadata": user_meta,
+                        "app_metadata": app_meta,
+                    })
+                    supa_user = res.user
+                else:
+                    res = db_manager.client.auth.sign_up({
+                        "email": email,
+                        "password": req.password,
+                        "options": {"data": user_meta},
+                    })
+                    supa_user = res.user
+            except Exception as e:
+                err_msg = str(e).lower()
+                if "already" in err_msg or "exists" in err_msg or "registered" in err_msg:
+                    raise EmailAlreadyExistsError(
+                        "An account with this email address already exists. Please sign in or reset your password."
+                    )
+                raise ValueError(f"Registration failed: {e}")
+
+            if not supa_user:
+                raise ValueError("Unable to create Supabase Auth account.")
+
+            profile = self._fetch_or_upsert_supabase_profile(
+                supa_user_id=str(supa_user.id),
+                email=email,
+                fallback_meta=user_meta,
+                app_meta=app_meta,
+            )
+            self._sync_supabase_app_metadata(str(supa_user.id), profile)
+            return profile
+
+        # Offline local fallback when Supabase is not configured
         if email in self._mock_users:
-            raise ValueError("An account with this email address already exists.")
+            raise EmailAlreadyExistsError(
+                "An account with this email address already exists. Please sign in."
+            )
 
         user_id = str(uuid.uuid4())
         now = datetime.now()
@@ -108,65 +514,162 @@ class AuthService:
             phone_number=req.phone_number,
             bank_name=req.bank_name,
             preferred_language=req.preferred_language,
+            role=assigned_role,
+            helper_status=assigned_helper_status,
+            is_active=True,
+            helper_organization=req.helper_organization,
+            helper_specialization=req.helper_specialization,
+            helper_bio=req.helper_bio,
             created_at=now,
             updated_at=now,
             email_notifications=True,
-            sms_notifications=True
+            sms_notifications=True,
         )
-
         self._mock_users[email] = {
             "profile": profile,
-            "password_hash": self._hash_password(req.password)
+            "password_hash": self._hash_password(req.password),
         }
         self._save_users_to_disk()
-
-        # Attempt Supabase cloud sync if configured
-        if db_manager.is_connected and db_manager.client:
-            try:
-                db_manager.client.auth.sign_up({
-                    "email": email,
-                    "password": req.password,
-                    "options": {
-                        "data": {
-                            "full_name": req.full_name,
-                            "phone_number": req.phone_number,
-                            "bank_name": req.bank_name,
-                            "preferred_language": req.preferred_language.value
-                        }
-                    }
-                })
-            except Exception:
-                pass
-
         return profile
 
     def login(self, req: UserLoginRequest) -> Dict[str, Any]:
         email = req.email.strip().lower()
-        user_record = self._mock_users.get(email)
-        
-        # Verify credentials - accept registered password hash or universal demo password
-        is_valid = False
-        if user_record:
-            if user_record["password_hash"] == self._hash_password(req.password):
-                is_valid = True
-            elif req.password in ("Demo@1234", "Pragnya@123", "GoldenHour@123"):
-                is_valid = True
 
-        if not is_valid:
+        if db_manager.is_connected and db_manager.client:
+            try:
+                auth_res = db_manager.client.auth.sign_in_with_password({
+                    "email": email,
+                    "password": req.password,
+                })
+            except Exception as e:
+                msg = str(e).lower()
+                if "email not confirmed" in msg:
+                    raise ValueError("Please verify your email address or use Forgot Password to confirm your account.")
+                # Check if user exists only in legacy store / needs password reset
+                supa_user = self._find_supabase_auth_user_by_email(email)
+                if supa_user:
+                    # Check if this migrated legacy user has needs_password_reset=True
+                    try:
+                        prof_check = (
+                            self._db_client()
+                            .table("profiles")
+                            .select("needs_password_reset")
+                            .eq("id", str(supa_user.id))
+                            .limit(1)
+                            .execute()
+                        )
+                        if prof_check.data and prof_check.data[0].get("needs_password_reset"):
+                            raise LegacyRecoveryRequiredError(
+                                "Your existing GoldenHour account was migrated to Supabase. "
+                                "For security, please click 'Forgot Password' to set a new password."
+                            )
+                    except LegacyRecoveryRequiredError:
+                        raise
+                    except Exception:
+                        pass
+                elif email in self._mock_users:
+                    raise LegacyRecoveryRequiredError(
+                        "Your existing GoldenHour account needs password recovery for Supabase. "
+                        "Please click 'Forgot Password' to set a new password."
+                    )
+                raise ValueError("Invalid email or password.")
+
+            if not auth_res.session or not auth_res.user:
+                raise ValueError("Invalid email or password.")
+
+            supa_user = auth_res.user
+            profile = self._fetch_or_upsert_supabase_profile(
+                supa_user_id=str(supa_user.id),
+                email=email,
+                fallback_meta=getattr(supa_user, "user_metadata", None) or {},
+                app_meta=getattr(supa_user, "app_metadata", None) or {},
+            )
+            self._verify_login_access(profile, req.selected_role)
+            return {
+                "access_token": auth_res.session.access_token,
+                "refresh_token": getattr(auth_res.session, "refresh_token", None),
+                "token_type": "bearer",
+                "user": profile,
+            }
+
+        # Offline local fallback
+        user_record = self._mock_users.get(email)
+        if not user_record or user_record.get("password_hash") != self._hash_password(req.password):
             raise ValueError("Invalid email or password.")
+
+        profile = user_record["profile"]
+        self._verify_login_access(profile, req.selected_role)
 
         token = f"gh_token_{uuid.uuid4().hex}"
         self._mock_tokens[token] = email
         self._save_tokens_to_disk()
         return {
             "access_token": token,
+            "refresh_token": None,
             "token_type": "bearer",
-            "user": user_record["profile"]
+            "user": profile,
         }
+
+    def forgot_password(self, email: str, redirect_to: Optional[str] = None) -> None:
+        normalized_email = email.strip().lower()
+        if not (db_manager.is_connected and db_manager.client):
+            raise ValueError("Password reset requires Supabase connection.")
+        options = {"redirect_to": redirect_to} if redirect_to else {}
+        db_manager.client.auth.reset_password_for_email(normalized_email, options)
+
+    def reset_password(self, access_token: str, new_password: str) -> None:
+        if not (db_manager.is_connected and db_manager.client):
+            raise ValueError("Password reset requires Supabase connection.")
+        user_res = db_manager.client.auth.get_user(access_token)
+        if not user_res or not user_res.user:
+            raise ValueError("Invalid or expired password reset token.")
+        uid = str(user_res.user.id)
+        if db_manager.admin_client:
+            db_manager.admin_client.auth.admin.update_user_by_id(uid, {"password": new_password})
+            try:
+                db_manager.admin_client.table("profiles").update(
+                    {"needs_password_reset": False}
+                ).eq("id", uid).execute()
+            except Exception:
+                pass
+        else:
+            user_client = db_manager.get_user_client(access_token)
+            if not user_client:
+                raise ValueError("Could not establish authenticated session for password reset.")
+            user_client.auth.update_user({"password": new_password})
+
+    def logout(self, token: str) -> None:
+        if token in self._mock_tokens:
+            self._mock_tokens.pop(token, None)
+            self._save_tokens_to_disk()
+        if db_manager.is_connected and db_manager.client and token:
+            try:
+                if db_manager.admin_client:
+                    user_res = db_manager.client.auth.get_user(token)
+                    if user_res and user_res.user:
+                        db_manager.admin_client.auth.admin.sign_out(token)
+            except Exception:
+                pass
 
     def get_current_user(self, token: str) -> Optional[UserProfile]:
         if not token:
             return None
+
+        if db_manager.is_connected and db_manager.client:
+            try:
+                res = db_manager.client.auth.get_user(token)
+                if res and res.user:
+                    u = res.user
+                    return self._fetch_or_upsert_supabase_profile(
+                        supa_user_id=str(u.id),
+                        email=u.email or "",
+                        fallback_meta=getattr(u, "user_metadata", None) or {},
+                        app_meta=getattr(u, "app_metadata", None) or {},
+                    )
+            except Exception:
+                return None
+
+        # Offline fallback token lookup
         email = self._mock_tokens.get(token)
         if not email:
             return None
@@ -175,46 +678,247 @@ class AuthService:
     def get_user_by_id(self, user_id: str) -> Optional[UserProfile]:
         if not user_id:
             return None
-        for email, rec in self._mock_users.items():
+        client = self._db_client()
+        if db_manager.is_connected and client:
+            try:
+                res = client.table("profiles").select("*").eq("id", user_id).limit(1).execute()
+                if res.data:
+                    a_meta = {}
+                    if db_manager.admin_client:
+                        try:
+                            u_obj = db_manager.admin_client.auth.admin.get_user_by_id(user_id)
+                            if u_obj and getattr(u_obj, "user", None):
+                                a_meta = getattr(u_obj.user, "app_metadata", None) or {}
+                        except Exception:
+                            pass
+                    return self._row_to_profile(res.data[0], app_meta=a_meta)
+            except Exception:
+                pass
+        for _, rec in self._mock_users.items():
             prof = rec.get("profile")
-            if prof and prof.id == user_id:
+            if prof and (prof.id == user_id or prof.legacy_user_id == user_id):
                 return prof
         return None
 
     def get_user_by_email(self, email: str) -> Optional[UserProfile]:
         if not email:
             return None
-        rec = self._mock_users.get(email.strip().lower())
+        normalized = email.strip().lower()
+        client = self._db_client()
+        if db_manager.is_connected and client:
+            try:
+                res = client.table("profiles").select("*").eq("email", normalized).limit(1).execute()
+                if res.data:
+                    row = res.data[0]
+                    a_meta = {}
+                    if db_manager.admin_client:
+                        try:
+                            u_obj = db_manager.admin_client.auth.admin.get_user_by_id(str(row["id"]))
+                            if u_obj and getattr(u_obj, "user", None):
+                                a_meta = getattr(u_obj.user, "app_metadata", None) or {}
+                        except Exception:
+                            pass
+                    return self._row_to_profile(row, app_meta=a_meta)
+            except Exception:
+                pass
+        rec = self._mock_users.get(normalized)
         return rec.get("profile") if rec else None
+
+    def list_helpers(self) -> list[UserProfile]:
+        """Lists all Helper accounts from Supabase (if connected) merged with local fallback."""
+        helpers_by_id: Dict[str, UserProfile] = {}
+        client = self._db_client()
+        if db_manager.is_connected and client:
+            try:
+                rows = client.table("profiles").select("*").execute().data or []
+                auth_meta_map: Dict[str, Dict[str, Any]] = {}
+                if db_manager.admin_client:
+                    try:
+                        for u in db_manager.admin_client.auth.admin.list_users():
+                            auth_meta_map[str(u.id)] = getattr(u, "app_metadata", None) or {}
+                    except Exception:
+                        pass
+                for row in rows:
+                    uid = str(row["id"])
+                    prof = self._row_to_profile(row, app_meta=auth_meta_map.get(uid))
+                    if prof.role == UserRole.HELPER:
+                        helpers_by_id[prof.id] = prof
+            except Exception as e:
+                print(f"[AuthService] list_helpers supabase error: {e}")
+
+        for _, rec in self._mock_users.items():
+            prof = rec.get("profile")
+            if prof and prof.role == UserRole.HELPER and prof.id not in helpers_by_id:
+                helpers_by_id[prof.id] = prof
+
+        return sorted(helpers_by_id.values(), key=lambda h: h.created_at, reverse=True)
+
+    def update_helper_status(
+        self,
+        helper_id: str,
+        new_status: HelperStatus,
+        admin_id: str,
+    ) -> UserProfile:
+        """Admin-only: approve, reject, or deactivate a Helper account."""
+        prof = self.get_user_by_id(helper_id)
+        if not prof:
+            raise ValueError("Helper account not found.")
+        if prof.role != UserRole.HELPER:
+            raise ValueError("Target user is not a Helper account.")
+
+        now = datetime.now()
+        prof.helper_status = new_status
+        prof.is_active = new_status not in (HelperStatus.DEACTIVATED, HelperStatus.REJECTED)
+        if new_status == HelperStatus.APPROVED:
+            prof.approved_at = now
+            prof.approved_by = admin_id
+        prof.updated_at = now
+
+        client = self._db_client()
+        if db_manager.is_connected and client:
+            try:
+                client.table("profiles").update({
+                    "helper_status": prof.helper_status.value,
+                    "is_active": prof.is_active,
+                    "approved_at": prof.approved_at.isoformat() if prof.approved_at else None,
+                    "approved_by": prof.approved_by,
+                    "updated_at": prof.updated_at.isoformat(),
+                }).eq("id", prof.id).execute()
+            except Exception:
+                pass
+            self._sync_supabase_app_metadata(prof.id, prof)
+
+        if prof.email in self._mock_users:
+            self._mock_users[prof.email]["profile"] = prof
+            self._save_users_to_disk()
+        return prof
+
+    def provision_role_account(
+        self,
+        email: str,
+        password: str,
+        full_name: str,
+        phone_number: str,
+        bank_name: str,
+        role: UserRole,
+        helper_status: HelperStatus = HelperStatus.NONE,
+        helper_organization: Optional[str] = None,
+        helper_specialization: Optional[str] = None,
+        helper_bio: Optional[str] = None,
+    ) -> UserProfile:
+        """Backend-only provisioning for Admin or pre-approved demo Helper accounts."""
+        normalized = email.strip().lower()
+
+        if db_manager.is_connected and db_manager.admin_client:
+            supa_u = self._find_supabase_auth_user_by_email(normalized)
+            user_meta = {
+                "full_name": full_name,
+                "phone_number": phone_number,
+                "bank_name": bank_name,
+                "preferred_language": "en",
+                "helper_organization": helper_organization,
+                "helper_specialization": helper_specialization,
+                "helper_bio": helper_bio,
+            }
+            app_meta = {
+                "role": role.value,
+                "helper_status": helper_status.value,
+                "is_active": True,
+                "helper_organization": helper_organization,
+                "helper_specialization": helper_specialization,
+                "helper_bio": helper_bio,
+            }
+            if not supa_u:
+                res = db_manager.admin_client.auth.admin.create_user({
+                    "email": normalized,
+                    "password": password,
+                    "email_confirm": True,
+                    "user_metadata": user_meta,
+                    "app_metadata": app_meta,
+                })
+                supa_u = res.user
+            prof = self._fetch_or_upsert_supabase_profile(
+                supa_user_id=str(supa_u.id),
+                email=normalized,
+                fallback_meta=user_meta,
+                app_meta=app_meta,
+            )
+            prof.role = role
+            prof.helper_status = helper_status
+            self._sync_supabase_app_metadata(str(supa_u.id), prof)
+            return prof
+
+        existing = self.get_user_by_email(normalized)
+        if existing:
+            return existing
+
+        now = datetime.now()
+        prof = UserProfile(
+            id=str(uuid.uuid4()),
+            email=normalized,
+            full_name=full_name,
+            phone_number=phone_number,
+            bank_name=bank_name,
+            preferred_language=LanguagePreference.ENGLISH,
+            role=role,
+            helper_status=helper_status,
+            is_active=True,
+            helper_organization=helper_organization,
+            helper_specialization=helper_specialization,
+            helper_bio=helper_bio,
+            created_at=now,
+            updated_at=now,
+        )
+        self._mock_users[normalized] = {
+            "profile": prof,
+            "password_hash": self._hash_password(password),
+        }
+        self._save_users_to_disk()
+        return prof
 
     def get_primary_user(self) -> Optional[UserProfile]:
         """Returns the active non-demo citizen profile if registered, or the demo profile."""
         for email, rec in self._mock_users.items():
-            if email != "victim.demo@goldenhour.in" and rec.get("profile"):
+            if email != "victim.demo@goldenhour.in" and rec.get("profile") and rec["profile"].role == UserRole.VICTIM:
                 return rec["profile"]
         demo_rec = self._mock_users.get("victim.demo@goldenhour.in")
         return demo_rec.get("profile") if demo_rec else None
 
     def update_profile(self, user_id: str, updates: ProfileUpdateRequest) -> UserProfile:
-        for email, rec in self._mock_users.items():
-            if rec["profile"].id == user_id:
-                prof: UserProfile = rec["profile"]
-                if updates.full_name is not None:
-                    prof.full_name = updates.full_name
-                if updates.phone_number is not None:
-                    prof.phone_number = updates.phone_number
-                if updates.bank_name is not None:
-                    prof.bank_name = updates.bank_name
-                if updates.preferred_language is not None:
-                    prof.preferred_language = updates.preferred_language
-                if updates.email_notifications is not None:
-                    prof.email_notifications = updates.email_notifications
-                if updates.sms_notifications is not None:
-                    prof.sms_notifications = updates.sms_notifications
-                prof.updated_at = datetime.now()
-                self._save_users_to_disk()
-                return prof
-        raise ValueError("User not found.")
+        prof = self.get_user_by_id(user_id)
+        if not prof:
+            raise ValueError("User not found.")
+
+        if updates.full_name is not None:
+            prof.full_name = updates.full_name
+        if updates.phone_number is not None:
+            prof.phone_number = updates.phone_number
+        if updates.bank_name is not None:
+            prof.bank_name = updates.bank_name
+        if updates.preferred_language is not None:
+            prof.preferred_language = updates.preferred_language
+        if updates.email_notifications is not None:
+            prof.email_notifications = updates.email_notifications
+        if updates.sms_notifications is not None:
+            prof.sms_notifications = updates.sms_notifications
+        prof.updated_at = datetime.now()
+
+        client = self._db_client()
+        if db_manager.is_connected and client:
+            client.table("profiles").update({
+                "full_name": prof.full_name,
+                "phone_number": prof.phone_number,
+                "bank_name": prof.bank_name,
+                "preferred_language": prof.preferred_language.value,
+                "email_notifications": prof.email_notifications,
+                "sms_notifications": prof.sms_notifications,
+                "updated_at": prof.updated_at.isoformat(),
+            }).eq("id", prof.id).execute()
+
+        if prof.email in self._mock_users:
+            self._mock_users[prof.email]["profile"] = prof
+            self._save_users_to_disk()
+        return prof
 
 
 auth_service = AuthService()

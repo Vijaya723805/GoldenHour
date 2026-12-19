@@ -45,13 +45,17 @@ import {
   triggerEvidenceExtraction,
   verifyExtractionResult,
   confirmCaseDetails,
-  generateCaseComplaints
+  generateCaseComplaints,
+  createAssistanceRequest,
+  fetchMyAssistanceRequests,
+  sendAssistanceMessage
 } from "@/lib/api-client";
 import {
   CaseTrackingDetail,
   EmergencyDashboardData,
   TrackingStatus,
-  EvidenceExtractionResult
+  EvidenceExtractionResult,
+  AssistanceRequestDetail
 } from "@/types";
 
 export default function CaseTrackingPage() {
@@ -61,9 +65,15 @@ export default function CaseTrackingPage() {
   const { token } = useAuth();
   const { language, t, formatCurrency, formatDateTime } = useLanguage();
 
-  const [activeTab, setActiveTab] = useState<"checklist" | "timeline" | "references" | "notes" | "documents" | "links">("checklist");
+  const [activeTab, setActiveTab] = useState<"checklist" | "timeline" | "references" | "notes" | "documents" | "links" | "assistance">("checklist");
   const [tracking, setTracking] = useState<CaseTrackingDetail | null>(null);
   const [dashboardData, setDashboardData] = useState<EmergencyDashboardData | null>(null);
+  const [assistanceRequests, setAssistanceRequests] = useState<AssistanceRequestDetail[]>([]);
+  const [asstMessageInput, setAsstMessageInput] = useState("");
+  const [asstUrgency, setAsstUrgency] = useState<"HIGH" | "CRITICAL" | "MEDIUM">("HIGH");
+  const [isSubmittingAsst, setIsSubmittingAsst] = useState(false);
+  const [chatInput, setChatInput] = useState("");
+  const [isSendingChat, setIsSendingChat] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -242,9 +252,10 @@ export default function CaseTrackingPage() {
     if (!caseId) return;
     setIsLoading(true);
     try {
-      const [trackRes, dashRes] = await Promise.all([
+      const [trackRes, dashRes, asstRes] = await Promise.all([
         fetchCaseTracking(caseId, token),
         fetchEmergencyDashboard(caseId, token),
+        fetchMyAssistanceRequests(caseId, token),
       ]);
 
       if (trackRes.success && trackRes.data) {
@@ -258,6 +269,9 @@ export default function CaseTrackingPage() {
       }
       if (dashRes.success && dashRes.data) {
         setDashboardData(dashRes.data);
+      }
+      if (asstRes.success && asstRes.data) {
+        setAssistanceRequests(asstRes.data);
       }
     } finally {
       setIsLoading(false);
@@ -765,6 +779,16 @@ export default function CaseTrackingPage() {
         >
           {t("emer.tabs_links", "Official Links")}
         </button>
+        <button
+          onClick={() => setActiveTab("assistance")}
+          className={`py-2 px-3 sm:px-4 font-semibold border-b-2 transition-all whitespace-nowrap ${
+            activeTab === "assistance"
+              ? "border-[#172F4D] text-[#172F4D] font-bold"
+              : "border-transparent text-[#71849A] hover:text-[#172F4D]"
+          }`}
+        >
+          Helper Assistance ({assistanceRequests.length})
+        </button>
       </div>
 
       {/* TAB 1: EMERGENCY CHECKLIST */}
@@ -1133,6 +1157,245 @@ export default function CaseTrackingPage() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* TAB 7: HELPER ASSISTANCE WORKFLOW */}
+      {activeTab === "assistance" && (
+        <div className="space-y-6 animate-fadeIn">
+          {/* Request Assistance Form (shown if no active PENDING/ACCEPTED/IN_PROGRESS request) */}
+          {!assistanceRequests.some((r) => ["PENDING", "ACCEPTED", "IN_PROGRESS"].includes(r.status)) && (
+            <Card className="border-[#DCE7F0] bg-white shadow-card">
+              <CardHeader>
+                <CardTitle className="text-base font-bold text-[#172F4D]">
+                  Request Certified Helper Assistance
+                </CardTitle>
+                <CardDescription className="text-xs text-[#71849A]">
+                  Submit a request for an Admin-approved GoldenHour Helper to review your case details and guide your 1930 &amp; bank lien escalation.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-[#172F4D] mb-1">
+                      What help do you need?
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={asstMessageInput}
+                      onChange={(e) => setAsstMessageInput(e.target.value)}
+                      placeholder="Describe what guidance or escalation support you need for this fraud case..."
+                      className="w-full px-3 py-2 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] text-xs text-[#172F4D] focus:outline-none focus:border-[#172F4D] focus:bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#172F4D] mb-1">
+                      Urgency Level
+                    </label>
+                    <select
+                      value={asstUrgency}
+                      onChange={(e) => setAsstUrgency(e.target.value as any)}
+                      className="w-full px-3 py-2 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] text-xs text-[#172F4D]"
+                    >
+                      <option value="CRITICAL">CRITICAL (Golden Hour)</option>
+                      <option value="HIGH">HIGH</option>
+                      <option value="MEDIUM">MEDIUM</option>
+                    </select>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      isLoading={isSubmittingAsst}
+                      className="w-full mt-3 bg-[#172F4D] hover:bg-[#1D3B60] text-white font-bold text-xs"
+                      onClick={async () => {
+                        if (asstMessageInput.trim().length < 5) {
+                          showNotification("error", "Please enter a brief description (at least 5 characters).");
+                          return;
+                        }
+                        setIsSubmittingAsst(true);
+                        try {
+                          const res = await createAssistanceRequest(
+                            { case_id: caseId, victim_message: asstMessageInput, urgency_level: asstUrgency },
+                            token
+                          );
+                          if (res.success && res.data) {
+                            setAssistanceRequests((prev) => [res.data!, ...prev]);
+                            setAsstMessageInput("");
+                            showNotification("success", "Assistance request submitted! Approved helpers can now review it.");
+                          } else {
+                            showNotification("error", res.error?.message || "Failed to submit request.");
+                          }
+                        } finally {
+                          setIsSubmittingAsst(false);
+                        }
+                      }}
+                    >
+                      Submit Assistance Request
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Assistance Requests & Progress List */}
+          {assistanceRequests.length === 0 ? (
+            <Card className="border-[#DCE7F0] bg-white shadow-card">
+              <CardContent className="p-8 text-center text-xs text-[#71849A]">
+                No assistance requests submitted for this case yet. Use the form above to request help from a verified responder.
+              </CardContent>
+            </Card>
+          ) : (
+            assistanceRequests.map((req) => (
+              <Card key={req.id} className="border-[#DCE7F0] bg-white shadow-card overflow-hidden">
+                <CardHeader className="bg-[#F1F6FB]/70 border-b border-[#DCE7F0] pb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <CardTitle className="text-sm font-bold text-[#172F4D]">
+                        Assistance Request #{req.id}
+                      </CardTitle>
+                      <CardDescription className="text-[11px] text-[#71849A]">
+                        Submitted {formatDateTime(req.created_at)} • Urgency: {req.urgency_level}
+                      </CardDescription>
+                    </div>
+                    <Badge
+                      variant={
+                        req.status === "COMPLETED" || req.status === "ACCEPTED"
+                          ? "success"
+                          : req.status === "REJECTED"
+                          ? "crimson"
+                          : req.status === "IN_PROGRESS"
+                          ? "default"
+                          : "gold"
+                      }
+                    >
+                      {req.status}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-5 space-y-5">
+                  <div className="p-3 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] text-xs text-[#172F4D]">
+                    <span className="font-bold block text-[11px] text-[#71849A] mb-1">Your Request Message</span>
+                    {req.victim_message}
+                  </div>
+
+                  {req.progress_summary && (
+                    <div className="p-3 rounded-xl bg-[#E1F1FB] border border-[#DCE7F0] text-xs text-[#172F4D]">
+                      <span className="font-bold block text-[11px] text-[#477DA8] mb-0.5">Latest Progress Update</span>
+                      {req.progress_summary}
+                    </div>
+                  )}
+
+                  {req.assigned_helper && (
+                    <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1">
+                      <p className="text-xs font-bold text-emerald-900">
+                        Assigned Helper: {req.assigned_helper.full_name}
+                      </p>
+                      <p className="text-[11px] text-emerald-800">
+                        {req.assigned_helper.helper_organization || "Verified Responder"} •{" "}
+                        {req.assigned_helper.helper_specialization || "Cyber Fraud Support"}
+                      </p>
+                    </div>
+                  )}
+
+                  {req.proposals.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-bold text-[#172F4D]">Helper Action Proposals</p>
+                      {req.proposals.map((prop) => (
+                        <div key={prop.id} className="p-3.5 rounded-xl bg-white border border-[#DCE7F0] space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-[#172F4D]">{prop.helper_name}</span>
+                            <span className="font-mono text-[#477DA8]">Timeline: {prop.estimated_timeline}</span>
+                          </div>
+                          <p className="text-xs text-[#172F4D] whitespace-pre-wrap">{prop.proposed_actions}</p>
+                          {prop.guidance_notes && (
+                            <p className="text-[11px] text-[#71849A]">Guidance: {prop.guidance_notes}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {req.support_notes.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-bold text-[#172F4D]">Helper Support Notes</p>
+                      {req.support_notes.map((n) => (
+                        <div key={n.id} className="p-3 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] text-xs">
+                          <div className="flex justify-between text-[10px] text-[#71849A] mb-1">
+                            <span className="font-bold text-[#172F4D]">{n.author_name}</span>
+                            <span>{formatDateTime(n.created_at)}</span>
+                          </div>
+                          <p className="text-[#172F4D]">{n.note_text}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {req.assigned_helper_id && (
+                    <div className="space-y-3 pt-2 border-t border-[#DCE7F0]">
+                      <p className="text-xs font-bold text-[#172F4D]">Communication with Assigned Helper</p>
+                      <div className="space-y-2 max-h-56 overflow-y-auto">
+                        {req.messages.length === 0 ? (
+                          <p className="text-[11px] text-[#71849A]">No messages yet. Say hello or share updates below.</p>
+                        ) : (
+                          req.messages.map((m) => (
+                            <div
+                              key={m.id}
+                              className={`p-2.5 rounded-xl text-xs ${
+                                m.sender_role === "VICTIM"
+                                  ? "bg-[#172F4D] text-white ml-8"
+                                  : "bg-[#F1F6FB] text-[#172F4D] mr-8 border border-[#DCE7F0]"
+                              }`}
+                            >
+                              <div className="flex justify-between text-[10px] opacity-80 mb-0.5">
+                                <span className="font-bold">{m.sender_name} ({m.sender_role})</span>
+                                <span>{formatDateTime(m.created_at)}</span>
+                              </div>
+                              <p>{m.message_text}</p>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={chatInput}
+                          onChange={(e) => setChatInput(e.target.value)}
+                          placeholder="Write a message to your assigned helper..."
+                          className="flex-1 px-3 py-2 rounded-xl bg-[#F1F6FB] border border-[#DCE7F0] text-xs text-[#172F4D]"
+                        />
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          isLoading={isSendingChat}
+                          className="bg-[#172F4D] hover:bg-[#1D3B60] text-white text-xs font-bold"
+                          onClick={async () => {
+                            if (!chatInput.trim()) return;
+                            setIsSendingChat(true);
+                            try {
+                              const res = await sendAssistanceMessage(req.id, chatInput, token);
+                              if (res.success && res.data) {
+                                setAssistanceRequests((prev) =>
+                                  prev.map((item) => (item.id === req.id ? res.data! : item))
+                                );
+                                setChatInput("");
+                              } else {
+                                showNotification("error", res.error?.message || "Failed to send message.");
+                              }
+                            } finally {
+                              setIsSendingChat(false);
+                            }
+                          }}
+                        >
+                          <Send className="w-3.5 h-3.5 mr-1" />
+                          Send
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            ))
+          )}
         </div>
       )}
     </div>

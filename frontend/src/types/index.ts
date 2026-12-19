@@ -11,6 +11,9 @@ export interface ApiResponse<T> {
 
 export type Language = "en" | "te" | "hi";
 
+export type UserRole = "VICTIM" | "HELPER" | "ADMIN";
+export type HelperStatus = "NONE" | "PENDING" | "APPROVED" | "REJECTED" | "DEACTIVATED";
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -18,6 +21,13 @@ export interface UserProfile {
   phone_number: string;
   bank_name: string;
   preferred_language: Language;
+  role: UserRole;
+  helper_status: HelperStatus;
+  is_active: boolean;
+  helper_organization?: string | null;
+  helper_specialization?: string | null;
+  helper_bio?: string | null;
+  approved_at?: string | null;
   created_at: string;
   updated_at: string;
   email_notifications?: boolean;
@@ -854,6 +864,210 @@ export interface UpdateReferenceNumbersPayload {
 export interface UpdateTrackingStatusPayload {
   status: TrackingStatus;
   status_change_note?: string;
+}
+
+// ============================================================================
+// R3 Fraud Pattern Insights & Awareness Alerts
+// ============================================================================
+export interface UpiMatchCaseRef {
+  case_id: string;
+  case_number: string;
+  title: string;
+  fraud_category: string;
+  amount_lost: number;
+  status: string;
+  incident_date?: string | null;
+  is_sample_data?: boolean;
+}
+
+export interface UpiCheckResponse {
+  upi_id: string;
+  match_count: number;
+  total_amount_reported: number;
+  risk_level: "CLEAR" | "WARNING" | "HIGH" | "CRITICAL";
+  summary_message: string;
+  matching_cases: UpiMatchCaseRef[];
+}
+
+export interface PatternCluster {
+  id: string;
+  cluster_name: string;
+  pattern_type: string;
+  shared_characteristics: string[];
+  upi_ids: string[];
+  case_ids: string[];
+  case_numbers: string[];
+  cluster_size: number;
+  total_amount: number;
+  severity: string;
+  is_new_pattern: boolean;
+  detected_at: string;
+  updated_at: string;
+}
+
+export interface UnclusteredCaseSummary {
+  case_id: string;
+  case_number: string;
+  title: string;
+  fraud_category: string;
+  beneficiary_upi_id?: string | null;
+  amount_lost: number;
+  reason: string;
+}
+
+export interface AwarenessAlert {
+  id: string;
+  pattern_signature: string;
+  title: string;
+  summary: string;
+  recommended_action: string;
+  severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  cluster_id?: string | null;
+  related_upi_ids: string[];
+  related_case_count: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface R3InsightsResponse {
+  total_cases_analyzed: number;
+  sample_case_count: number;
+  has_sample_data: boolean;
+  clusters: PatternCluster[];
+  unclustered_cases: UnclusteredCaseSummary[];
+  unclustered_count: number;
+  newly_detected_patterns: PatternCluster[];
+  alerts: AwarenessAlert[];
+}
+
+// ============================================================================
+// Victim-Helper Assistance Workflow & Admin Analytics
+// ============================================================================
+export type AssistanceStatus = "PENDING" | "ACCEPTED" | "REJECTED" | "IN_PROGRESS" | "COMPLETED";
+
+export interface SupportNoteItem {
+  id: string;
+  author_id: string;
+  author_name: string;
+  note_text: string;
+  created_at: string;
+}
+
+export interface AssignedHelperSummary {
+  id: string;
+  full_name: string;
+  email: string;
+  helper_organization?: string | null;
+  helper_specialization?: string | null;
+}
+
+export interface AssistanceProposal {
+  id: string;
+  request_id: string;
+  case_id: string;
+  helper_id: string;
+  helper_name: string;
+  proposed_actions: string;
+  guidance_notes: string;
+  estimated_timeline: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AssistanceMessage {
+  id: string;
+  request_id: string;
+  sender_id: string;
+  sender_role: string;
+  sender_name: string;
+  message_text: string;
+  created_at: string;
+}
+
+export interface AuthorisedCaseView {
+  id: string;
+  case_number: string;
+  title: string;
+  fraud_category: string;
+  fraud_description: string;
+  amount_lost: number;
+  transaction_id_utr?: string | null;
+  beneficiary_upi_id?: string | null;
+  beneficiary_bank?: string | null;
+  app_used?: string | null;
+  incident_date?: string | null;
+  status: string;
+  golden_hour_active: boolean;
+  evidence_count: number;
+  evidence_items: Array<{
+    id: string;
+    file_name: string;
+    category: string;
+    description?: string | null;
+    file_size_bytes: number;
+    created_at?: string | null;
+  }>;
+}
+
+export interface AssistanceRequestDetail {
+  id: string;
+  case_id: string;
+  case_number: string;
+  case_title: string;
+  amount_lost: number;
+  fraud_category: string;
+  victim_id: string;
+  victim_name: string;
+  assigned_helper_id?: string | null;
+  assigned_helper?: AssignedHelperSummary | null;
+  status: AssistanceStatus;
+  victim_message: string;
+  urgency_level: string;
+  progress_summary?: string | null;
+  support_notes: SupportNoteItem[];
+  proposals: AssistanceProposal[];
+  messages: AssistanceMessage[];
+  accepted_at?: string | null;
+  completed_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  authorised_case?: AuthorisedCaseView | null;
+}
+
+export interface AdminAnalyticsResponse {
+  total_cases: number;
+  total_amount: number;
+  new_cases_today: number;
+  fraud_amount_today: number;
+  sample_case_count: number;
+  has_sample_data: boolean;
+  daily_trends: Array<{ date: string; cases: number; amount: number }>;
+  weekly_trends: Array<{ week: string; cases: number; amount: number }>;
+  top_reported_upis: Array<{
+    upi_id: string;
+    report_count: number;
+    total_amount: number;
+    case_numbers: string[];
+  }>;
+  category_breakdown: Array<{ category: string; cases: number; amount: number }>;
+  clusters: PatternCluster[];
+  unclustered_count: number;
+  newly_detected_patterns: PatternCluster[];
+  alerts_total: number;
+  alerts_active: number;
+  assistance_stats: {
+    total_requests: number;
+    pending_requests: number;
+    accepted_or_in_progress: number;
+    completed_requests: number;
+    rejected_requests: number;
+    total_proposals: number;
+    total_helpers: number;
+    approved_helpers: number;
+    pending_helpers: number;
+  };
 }
 
 

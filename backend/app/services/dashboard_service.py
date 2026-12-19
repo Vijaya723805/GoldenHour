@@ -14,6 +14,7 @@ from app.schemas.dashboard import (
 )
 from app.schemas.evidence import EvidenceItem, EvidenceCategory
 from app.services.storage_service import storage_service
+from app.db.supabase_client import db_manager
 
 CASES_STORE_FILE = Path(__file__).resolve().parent.parent.parent / "uploads" / "cases_store.json"
 GOLDEN_HOUR_SECONDS = 60 * 60  # R1.4: First 60 minutes after the incident
@@ -169,6 +170,188 @@ class DashboardService:
                     self._evidence[cid] = loaded_items
         except Exception as e:
             print(f"[DashboardService] Could not load persisted cases: {e}")
+
+    def _database_client(self):
+        if db_manager.admin_client is not None:
+            return db_manager.admin_client
+        if db_manager.is_connected:
+            raise RuntimeError(
+                "SUPABASE_SERVICE_ROLE_KEY is required for case database persistence."
+            )
+        return None
+
+    @staticmethod
+    def _timestamp_string(value: Optional[datetime]) -> Optional[str]:
+        return value.isoformat() if value else None
+
+    def _case_database_row(self, case: FraudCaseDetail) -> Dict[str, Any]:
+        incident_date = parse_timestamp_to_utc_iso(
+            ts_str=case.incident_timestamp_utc or case.incident_date
+        )
+        status_value = (
+            case.status.value
+            if isinstance(case.status, CaseStatus)
+            else str(case.status)
+        )
+        return {
+            "id": case.id,
+            "case_number": case.case_number,
+            "victim_id": case.victim_id,
+            "title": case.title,
+            "fraud_category": case.fraud_category,
+            "fraud_description": case.fraud_description,
+            "incident_date": incident_date,
+            "transaction_id_utr": case.transaction_id_utr,
+            "amount_lost": case.amount_lost,
+            "beneficiary_upi_id": case.beneficiary_upi_id,
+            "beneficiary_bank": case.beneficiary_bank,
+            "beneficiary_name": case.beneficiary_name,
+            "sender_upi_id": case.sender_upi_id,
+            "fraudster_phone": case.fraudster_phone,
+            "app_used": case.app_used,
+            "preferred_language": case.preferred_language,
+            "contact_phone": case.contact_phone,
+            "contact_email": case.contact_email,
+            "transaction_date": case.transaction_date,
+            "transaction_time": case.transaction_time,
+            "incident_timestamp_utc": case.incident_timestamp_utc,
+            "incident_timestamp_confirmed": case.incident_timestamp_confirmed,
+            "extraction_confirmed": case.extraction_confirmed,
+            "complaint_pack_generation_ms": (
+                int(round(case.complaint_pack_generation_ms))
+                if case.complaint_pack_generation_ms is not None
+                else None
+            ),
+            "complaint_pack_generated_at": case.complaint_pack_generated_at,
+            "status": status_value,
+            "golden_hour_active": case.golden_hour_active,
+            "evidence_count": case.evidence_count,
+            "created_at": self._timestamp_string(case.created_at),
+            "updated_at": self._timestamp_string(case.updated_at),
+        }
+
+    def _evidence_database_row(
+        self,
+        case: FraudCaseDetail,
+        item: EvidenceItem,
+        storage_path: Optional[str] = None,
+        storage_location: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        category = (
+            item.category.value
+            if isinstance(item.category, EvidenceCategory)
+            else str(item.category)
+        )
+        return {
+            "id": item.id,
+            "case_id": item.case_id,
+            "victim_id": case.victim_id,
+            "file_name": item.file_name,
+            "sanitized_file_name": item.sanitized_file_name,
+            "file_size_bytes": item.file_size_bytes,
+            "content_type": item.content_type,
+            "category": category,
+            "description": item.description,
+            "storage_location": storage_location or item.storage_location,
+            "storage_path": storage_path or item.storage_path,
+            "created_at": self._timestamp_string(item.created_at),
+        }
+
+    def _case_from_database_row(
+        self,
+        row: Dict[str, Any],
+        evidence_rows: Optional[List[Dict[str, Any]]] = None,
+    ) -> FraudCaseDetail:
+        evidence_items = []
+        for evidence_row in evidence_rows or []:
+            item_data = dict(evidence_row)
+            if isinstance(item_data.get("created_at"), str):
+                item_data["created_at"] = datetime.fromisoformat(
+                    item_data["created_at"].replace("Z", "+00:00")
+                )
+            item_data["has_preview"] = True
+            evidence_items.append(EvidenceItem(**item_data))
+
+        case_data = dict(row)
+        for field in ("created_at", "updated_at"):
+            if isinstance(case_data.get(field), str):
+                case_data[field] = datetime.fromisoformat(
+                    case_data[field].replace("Z", "+00:00")
+                )
+        case_data["evidence_items"] = evidence_items
+        case_data["evidence_count"] = (
+            len(evidence_items)
+            if evidence_rows is not None
+            else int(case_data.get("evidence_count") or 0)
+        )
+        case = FraudCaseDetail(**case_data)
+        case.golden_hour_active = compute_golden_hour_active(
+            case.incident_timestamp_utc, case.incident_timestamp_confirmed
+        )
+        self._cases[case.id] = case
+        if evidence_rows is not None:
+            self._evidence[case.id] = evidence_items
+        return case
+
+    def _persist_case(self, case: FraudCaseDetail) -> None:
+        client = self._database_client()
+        if client is not None:
+            client.table("fraud_cases").upsert(
+                self._case_database_row(case), on_conflict="id"
+            ).execute()
+
+    def _persist_case_evidence(
+        self,
+        client: Any,
+        case: FraudCaseDetail,
+        evidence_items: List[EvidenceItem],
+        metadata_by_id: Optional[Dict[str, Dict[str, Any]]] = None,
+    ) -> None:
+        if not evidence_items:
+            return
+        metadata_by_id = metadata_by_id or {}
+        rows = []
+        for item in evidence_items:
+            metadata = metadata_by_id.get(item.id, {})
+            rows.append(
+                self._evidence_database_row(
+                    case,
+                    item,
+                    storage_path=metadata.get("storage_path"),
+                    storage_location=metadata.get("storage_location"),
+                )
+            )
+        client.table("evidence_files").upsert(rows, on_conflict="id").execute()
+
+    def _get_database_cases(
+        self, victim_id: str, limit: Optional[int] = None
+    ) -> Optional[List[FraudCaseDetail]]:
+        client = self._database_client()
+        if client is None:
+            return None
+        query = (
+            client.table("fraud_cases")
+            .select("*")
+            .eq("victim_id", victim_id)
+            .order("created_at", desc=True)
+        )
+        if limit is not None:
+            query = query.limit(limit)
+        result = query.execute()
+        return [self._case_from_database_row(row) for row in (result.data or [])]
+
+    def _get_database_evidence(
+        self, client: Any, case_id: str, victim_id: str
+    ) -> List[Dict[str, Any]]:
+        result = (
+            client.table("evidence_files")
+            .select("*")
+            .eq("case_id", case_id)
+            .eq("victim_id", victim_id)
+            .order("created_at")
+            .execute()
+        )
+        return result.data or []
 
 
     def _seed_demo_cases(self):
@@ -345,7 +528,10 @@ class DashboardService:
             )
 
     def get_user_stats(self, victim_id: str) -> DashboardStats:
-        user_cases = [c for c in self._cases.values() if c.victim_id == victim_id]
+        database_cases = self._get_database_cases(victim_id)
+        user_cases = database_cases if database_cases is not None else [
+            c for c in self._cases.values() if c.victim_id == victim_id
+        ]
         for c in user_cases:
             self._refresh_golden_hour(c)
         total_cases = len(user_cases)
@@ -365,13 +551,31 @@ class DashboardService:
         )
 
     def get_recent_cases(self, victim_id: str, limit: int = 50) -> List[FraudCaseSummary]:
-        user_cases = [c for c in self._cases.values() if c.victim_id == victim_id]
+        database_cases = self._get_database_cases(victim_id, limit=limit)
+        user_cases = database_cases if database_cases is not None else [
+            c for c in self._cases.values() if c.victim_id == victim_id
+        ]
         for c in user_cases:
             self._refresh_golden_hour(c)
         user_cases.sort(key=lambda c: c.created_at, reverse=True)
         return user_cases[:limit]
 
     def get_case_detail(self, case_id: str, victim_id: str) -> Optional[FraudCaseDetail]:
+        client = self._database_client()
+        if client is not None:
+            result = (
+                client.table("fraud_cases")
+                .select("*")
+                .eq("id", case_id)
+                .eq("victim_id", victim_id)
+                .limit(1)
+                .execute()
+            )
+            if not result.data:
+                return None
+            evidence_rows = self._get_database_evidence(client, case_id, victim_id)
+            return self._case_from_database_row(result.data[0], evidence_rows)
+
         case = self._cases.get(case_id)
         if not case:
             return None
@@ -390,10 +594,12 @@ class DashboardService:
         now = datetime.now()
 
         attached_evidence: List[EvidenceItem] = []
+        evidence_metadata: Dict[str, Dict[str, Any]] = {}
         if req.evidence_ids:
             for evid in req.evidence_ids:
                 meta = storage_service.get_evidence_meta(evid)
                 if meta:
+                    evidence_metadata[evid] = meta
                     cat = meta.get("category") or EvidenceCategory.UPI_RECEIPT
                     if isinstance(cat, str):
                         try:
@@ -457,6 +663,41 @@ class DashboardService:
             evidence_items=attached_evidence
         )
 
+        client = self._database_client()
+        if client is not None:
+            case_inserted = False
+            try:
+                row_data = self._case_database_row(new_case)
+                try:
+                    client.table("fraud_cases").insert(row_data).execute()
+                except Exception as col_err:
+                    if "PGRST204" in str(col_err) or "schema cache" in str(col_err):
+                        for opt_col in ("app_used", "sender_upi_id", "beneficiary_name", "extraction_confirmed"):
+                            row_data.pop(opt_col, None)
+                        client.table("fraud_cases").insert(row_data).execute()
+                    else:
+                        raise
+                case_inserted = True
+                self._persist_case_evidence(
+                    client, new_case, attached_evidence, evidence_metadata
+                )
+            except Exception:
+                if case_inserted:
+                    try:
+                        (
+                            client.table("fraud_cases")
+                            .delete()
+                            .eq("id", case_id)
+                            .eq("victim_id", victim_id)
+                            .execute()
+                        )
+                    except Exception as rollback_error:
+                        print(
+                            f"[DashboardService] Could not roll back incomplete case "
+                            f"{case_id}: {rollback_error}"
+                        )
+                raise
+
         self._cases[case_id] = new_case
         self._evidence[case_id] = attached_evidence
         self._save_to_disk()
@@ -507,6 +748,7 @@ class DashboardService:
             case.incident_timestamp_utc, case.incident_timestamp_confirmed
         )
         case.updated_at = datetime.now()
+        self._persist_case(case)
         self._save_to_disk()
         return case
 
@@ -516,7 +758,21 @@ class DashboardService:
             case.complaint_pack_generation_ms = round(generation_ms, 2)
             case.complaint_pack_generated_at = generated_at_iso
             case.updated_at = datetime.now()
+            self._persist_case(case)
             self._save_to_disk()
+        else:
+            client = self._database_client()
+            if client is not None:
+                (
+                    client.table("fraud_cases")
+                    .update({
+                        "complaint_pack_generation_ms": int(round(generation_ms)),
+                        "complaint_pack_generated_at": generated_at_iso,
+                        "updated_at": datetime.now().isoformat(),
+                    })
+                    .eq("id", case_id)
+                    .execute()
+                )
 
     def add_evidence(
         self,
@@ -553,6 +809,12 @@ class DashboardService:
         case.evidence_items = self._evidence[case_id]
         case.evidence_count = len(case.evidence_items)
         case.updated_at = datetime.now()
+        client = self._database_client()
+        if client is not None:
+            self._persist_case_evidence(
+                client, case, [item], {item.id: upload_meta}
+            )
+        self._persist_case(case)
         self._save_to_disk()
 
         return item
@@ -578,6 +840,17 @@ class DashboardService:
         if not target_item:
             return False
 
+        client = self._database_client()
+        if client is not None:
+            (
+                client.table("evidence_files")
+                .delete()
+                .eq("id", evidence_id)
+                .eq("case_id", case_id)
+                .eq("victim_id", victim_id)
+                .execute()
+            )
+
         # Delete physical file from storage
         storage_service.delete_evidence_file(
             local_path=target_item.storage_path,
@@ -589,6 +862,7 @@ class DashboardService:
         case.evidence_items = self._evidence[case_id]
         case.evidence_count = len(case.evidence_items)
         case.updated_at = datetime.now()
+        self._persist_case(case)
         self._save_to_disk()
         return True
 

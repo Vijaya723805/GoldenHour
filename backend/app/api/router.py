@@ -11,7 +11,10 @@ from app.api.v1.endpoints import (
     verification,
     assistant,
     complaints,
-    tracking
+    tracking,
+    r3,
+    assistance,
+    admin
 )
 
 api_router = APIRouter()
@@ -28,3 +31,6 @@ api_router.include_router(tracking.router, prefix="/tracking", tags=["Emergency 
 api_router.include_router(evidence.router, prefix="/evidence", tags=["Evidence & AI Extraction"])
 api_router.include_router(fraud_report.router, prefix="/fraud-report", tags=["Fraud Complaints & Drafting"])
 api_router.include_router(emergency.router, prefix="/emergency", tags=["Emergency Golden Hour Assistance"])
+api_router.include_router(r3.router, prefix="/r3", tags=["R3 Fraud Pattern Insights & Alerts"])
+api_router.include_router(assistance.router, prefix="/assistance", tags=["Victim-Helper Assistance Workflow"])
+api_router.include_router(admin.router, prefix="/admin", tags=["Admin Command & Analytics"])
