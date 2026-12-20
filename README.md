@@ -809,7 +809,7 @@ GoldenHour was developed as a collaborative hackathon project.
 | S.No. | Team Member | Role | GitHub Profile |
 |---|---|---|---|
 | 1 | E. Pragnya Sree | Project Lead / Backend Development | [GitHub](https://github.com/pragnyasree21-iij) |
-| 2 | D. Gayathri | Frontend Development | Add GitHub profile |
+| 2 | D. Gayathri | Frontend Development | [GitHub](https://github.com/gayathrid06?shem=aimgspe,)|
 | 3 | G. Vijaya | AI / ML Integration | [GitHub](https://github.com/Vijaya723805) |
 | 4 | P. Tapasya Valli | Testing / Documentation | [GitHub](https://github.com/TapasyaValli) |
 | 5 | Y. Poornitha | Testing / Documentation | [GitHub](https://github.com/Poornitha2023) |
