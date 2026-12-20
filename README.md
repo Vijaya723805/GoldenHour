@@ -2,6 +2,7 @@
 <div align="center">
 
 # 🛡️ GoldenHour
+
 ### AI-Powered UPI Fraud Reporting & Emergency Assistance Platform
 
 **ACT FAST. STAY INFORMED. RESPOND SMART.**
@@ -38,13 +39,17 @@ An intelligent fraud-response platform that helps UPI fraud victims organize evi
 
 ## 📑 Table of Contents
 
-| Section | Section | Section |
-|---|---|---|
-| [About](#-about-the-project) | [Features](#-key-features) | [Architecture](#️-system-architecture) |
-| [Tech Stack](#️-technology-stack) | [Project Structure](#-project-structure) |
-| [Installation](#️-installation-and-setup) | [Environment](#-environment-configuration) | [API Reference](#-api-documentation) |
-| [Demo](#-judge-demo-guide) | [Testing](#-testing-and-evaluation) | [Security](#-security-and-responsible-ai) |
-| [Team](#-team-and-contributors) | [Acknowledgements](#-acknowledgements) | [License](#-license) |
+| Project Overview | Documentation |
+|---|---|
+| [🌟 About the Project](#-about-the-project) | [🏗️ System Architecture](#️-system-architecture) |
+| [🚀 Key Features](#-key-features) | [🛠️ Technology Stack](#️-technology-stack) |
+| [🖥️ Application Preview](#️-application-preview) | [📁 Project Structure](#-project-structure) |
+| [⚙️ Installation and Setup](#️-installation-and-setup) | [🔐 Environment Configuration](#-environment-configuration) |
+| [📖 API Documentation](#-api-documentation) | [🎬 Judge Demo Guide](#-judge-demo-guide) |
+| [🧪 Testing and Evaluation](#-testing-and-evaluation) | [🎨 UI/UX and Accessibility](#-uiux-and-accessibility) |
+| [🔒 Security and Responsible AI](#-security-and-responsible-ai) | [⚠️ Known Limitations](#️-known-limitations) |
+| [🔮 Future Enhancements](#-future-enhancements) | [👩‍💻 Team and Contributors](#-team-and-contributors) |
+| [🙏 Acknowledgements](#-acknowledgements) | [📄 License](#-license) |
 
 ---
 
@@ -156,13 +161,13 @@ Extracts:
 <details>
 <summary><b>5. 💬 Multilingual AI Emergency Assistant</b></summary>
 
-Supports:
+**Supported Languages**
 
 - English
 - తెలుగు (Telugu)
 - हिन्दी (Hindi)
 
-Capabilities:
+**Capabilities**
 
 - Context-aware AI conversations.
 - Topic-aware quick action suggestions.
@@ -201,7 +206,7 @@ Generates four structured documents:
 <details>
 <summary><b>7. 🚨 Emergency Response & Case Tracking</b></summary>
 
-**Three prioritized action stages**
+**Three Prioritized Action Stages**
 
 | Priority | Suggested Actions |
 |---|---|
@@ -209,7 +214,7 @@ Generates four structured documents:
 | Within 1 Hour | Complete reporting and save acknowledgement details |
 | Within 24 Hours | Follow up with the bank and monitor case status |
 
-Additional features:
+**Additional Features**
 
 - Interactive emergency checklist.
 - Case and transaction tracking.
@@ -224,7 +229,57 @@ Additional features:
 
 ---
 
+## 🖥️ Application Preview
 
+Explore the different modules and features of GoldenHour through the screenshots below.
+
+<div align="center">
+
+<table>
+<tr>
+<td align="center" width="50%">
+<img src="docs/screenshots/01-goldenhour-dashboard.png" width="100%" alt="GoldenHour Dashboard"/>
+<br/><b>1. GoldenHour Dashboard</b>
+</td>
+<td align="center" width="50%">
+<img src="docs/screenshots/02-evidence-upload.png" width="100%" alt="Evidence Upload"/>
+<br/><b>2. Evidence Upload</b>
+</td>
+</tr>
+
+<tr>
+<td align="center" width="50%">
+<img src="docs/screenshots/03-ai-assistant.png" width="100%" alt="AI Assistant"/>
+<br/><b>3. AI Emergency Assistant</b>
+</td>
+<td align="center" width="50%">
+<img src="docs/screenshots/04-ai-assistant-telugu.png" width="100%" alt="Telugu AI Assistant"/>
+<br/><b>4. Telugu AI Assistant</b>
+</td>
+</tr>
+
+<tr>
+<td align="center" width="50%">
+<img src="docs/screenshots/05-complaint-generation.png" width="100%" alt="Complaint Generation"/>
+<br/><b>5. Complaint Generation</b>
+</td>
+<td align="center" width="50%">
+<img src="docs/screenshots/06-ai-evidence-extraction.png" width="100%" alt="AI Evidence Extraction"/>
+<br/><b>6. AI Evidence Extraction</b>
+</td>
+</tr>
+
+<tr>
+<td colspan="2" align="center">
+<img src="docs/screenshots/07-goldenhour-interface.png" width="75%" alt="GoldenHour Application Interface"/>
+<br/><b>7. GoldenHour Application Interface</b>
+</td>
+</tr>
+</table>
+
+</div>
+
+---
 
 ## 🏗️ System Architecture
 
@@ -234,16 +289,22 @@ GoldenHour follows a frontend-backend architecture connecting AI services, evide
 flowchart TD
     U["👤 User"] --> FE["Next.js + React Frontend"]
     FE --> API["FastAPI Backend"]
+
     API --> AUTH["Authentication & Case Management"]
     API --> EV["Evidence Collection"]
+
     EV --> OCR["RapidOCR + ONNX Runtime"]
     OCR --> AI["Claude Vision"]
     AI --> EX["Structured Extraction"]
+
     EX --> VER["Evidence Verification"]
+
     VER --> ASSIST["Multilingual AI Assistant"]
     VER --> PDF["Complaint PDF Generation"]
+
     ASSIST --> TRACK["Emergency Tracking"]
     PDF --> TRACK
+
     AUTH --> DB["Supabase PostgreSQL"]
     EV --> STORE["Private Evidence Storage"]
     TRACK --> DB
@@ -312,6 +373,7 @@ GoldenHour/
 │       └── lib/
 │
 ├── demo_evidence/
+│
 ├── docs/
 │   └── screenshots/
 │       ├── 01-goldenhour-dashboard.png
@@ -562,9 +624,9 @@ http://localhost:8001/api/v1
 | POST | `/tracking/cases/{case_id}/checklist/{item_id}/toggle` | Update checklist |
 | GET | `/tracking/official-links` | Official reporting links |
 
-For the full interactive API specification:
+For the full interactive API specification, start the backend and open:
 
-**[Open Swagger API Documentation](http://localhost:8001/api/v1/docs)**
+**[Open Local Swagger API Documentation](http://localhost:8001/api/v1/docs)**
 
 ---
 
@@ -704,7 +766,7 @@ GoldenHour follows a user-safety-first approach.
 
 ### Official Emergency Resources
 
-- National Cybercrime Portal: https://cybercrime.gov.in/
+- [National Cybercrime Portal](https://cybercrime.gov.in/)
 - Cybercrime Helpline: **1930**
 
 **Disclaimer:** GoldenHour provides guidance and complaint-preparation assistance. Official reporting, bank action, account freezing, and fund recovery must be handled through authorized institutions.
@@ -742,22 +804,18 @@ GoldenHour was developed as a collaborative hackathon project.
 
 **Repository:** [Vijaya723805/GoldenHour](https://github.com/Vijaya723805/GoldenHour)
 
-**Repository Owner Profile:** [View GitHub Profile](https://github.com/Vijaya723805)
-
 ### Meet the Team
 
-Add your actual team members' names, GitHub profiles, and responsibilities below.
+| S.No. | Team Member | Role | GitHub Profile |
+|---|---|---|---|
+| 1 | E. Pragnya Sree | Project Lead / Backend Development | [GitHub](https://github.com/pragnyasree21-iij) |
+| 2 | D. Gayathri | Frontend Development | Add GitHub profile |
+| 3 | G. Vijaya | AI / ML Integration | [GitHub](https://github.com/Vijaya723805) |
+| 4 | P. Tapasya Valli | Testing / Documentation | [GitHub](https://github.com/TapasyaValli) |
+| 5 | Y. Poornitha | Testing / Documentation | [GitHub](https://github.com/Poornitha2023) |
+| 6 | P. Venkati | Testing / Documentation | [GitHub](https://github.com/Venkatipaila7306) |
 
-| Team Member | Role | GitHub Profile |
-|---|---|---|
-| Member 1 — E.Pragnya Sree | Project Lead / Backend | [GitHub](https://github.com/pragnyasree21-iij) |
-| Member 2 — D.Gayathri | Frontend Development | [GitHub](https://share.google/7QqQ1ZBtVO9o0k52q) |
-| Member 3 — G.Vijaya  | AI / ML Integration | [GitHub](https://github.com/Vijaya723805) |
-| Member 4 — P.Tapasya valli  | Testing / Documentation | [GitHub](https://github.com/TapasyaValli) |
-| Member 4 — Y.Poornitha | Testing / Documentation | [GitHub](https://github.com/Poornitha2023) |
-| Member 4 — P.Venkati | Testing / Documentation | [GitHub](https://github.com/Venkatipaila7306) |
-
-> Replace all placeholder names and usernames with the real contributors. Adjust responsibilities to reflect the actual work performed.
+*Update the roles to reflect each member's actual contributions.*
 
 ---
 
