@@ -229,57 +229,6 @@ Generates four structured documents:
 
 ---
 
-## 🖥️ Application Preview
-
-Explore the different modules and features of GoldenHour through the screenshots below.
-
-<div align="center">
-
-<table>
-<tr>
-<td align="center" width="50%">
-<img src="docs/screenshots/01-goldenhour-dashboard.png" width="100%" alt="GoldenHour Dashboard"/>
-<br/><b>1. GoldenHour Dashboard</b>
-</td>
-<td align="center" width="50%">
-<img src="docs/screenshots/02-evidence-upload.png" width="100%" alt="Evidence Upload"/>
-<br/><b>2. Evidence Upload</b>
-</td>
-</tr>
-
-<tr>
-<td align="center" width="50%">
-<img src="docs/screenshots/03-ai-assistant.png" width="100%" alt="AI Assistant"/>
-<br/><b>3. AI Emergency Assistant</b>
-</td>
-<td align="center" width="50%">
-<img src="docs/screenshots/04-ai-assistant-telugu.png" width="100%" alt="Telugu AI Assistant"/>
-<br/><b>4. Telugu AI Assistant</b>
-</td>
-</tr>
-
-<tr>
-<td align="center" width="50%">
-<img src="docs/screenshots/05-complaint-generation.png" width="100%" alt="Complaint Generation"/>
-<br/><b>5. Complaint Generation</b>
-</td>
-<td align="center" width="50%">
-<img src="docs/screenshots/06-ai-evidence-extraction.png" width="100%" alt="AI Evidence Extraction"/>
-<br/><b>6. AI Evidence Extraction</b>
-</td>
-</tr>
-
-<tr>
-<td colspan="2" align="center">
-<img src="docs/screenshots/07-goldenhour-interface.png" width="75%" alt="GoldenHour Application Interface"/>
-<br/><b>7. GoldenHour Application Interface</b>
-</td>
-</tr>
-</table>
-
-</div>
-
----
 
 ## 🏗️ System Architecture
 
