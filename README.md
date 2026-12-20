@@ -224,43 +224,7 @@ Additional features:
 
 ---
 
-## 🖥️ Application Preview
 
-Explore the GoldenHour interface and its main features.
-
-<div align="center">
-
-### 🏠 GoldenHour Dashboard
-
-<img src="docs/screenshots/01-goldenhour-dashboard.png" width="95%" alt="GoldenHour Dashboard"/>
-
-### 📂 Evidence Upload
-
-<img src="docs/screenshots/02-evidence-upload.png" width="95%" alt="Evidence Upload"/>
-
-### 💬 AI Assistant
-
-<img src="docs/screenshots/03-ai-assistant.png" width="95%" alt="AI Assistant"/>
-
-### 🌐 Telugu AI Assistant
-
-<img src="docs/screenshots/04-ai-assistant-telugu.png" width="95%" alt="Telugu AI Assistant"/>
-
-### 📝 Complaint Generation
-
-<img src="docs/screenshots/05-complaint-generation.png" width="95%" alt="Complaint Generation"/>
-
-### 🤖 AI Evidence Extraction
-
-<img src="docs/screenshots/06-ai-evidence-extraction.png" width="95%" alt="AI Evidence Extraction"/>
-
-### ✨ Application Interface
-
-<img src="docs/screenshots/07-goldenhour-interface.png" width="95%" alt="GoldenHour Application Interface"/>
-
-</div>
-
----
 
 ## 🏗️ System Architecture
 
@@ -786,10 +750,12 @@ Add your actual team members' names, GitHub profiles, and responsibilities below
 
 | Team Member | Role | GitHub Profile |
 |---|---|---|
-| Member 1 — Add Name | Project Lead / Backend | [GitHub](https://github.com/USERNAME1) |
-| Member 2 — Add Name | Frontend Development | [GitHub](https://github.com/USERNAME2) |
-| Member 3 — Add Name | AI / ML Integration | [GitHub](https://github.com/USERNAME3) |
-| Member 4 — Add Name | Testing / Documentation | [GitHub](https://github.com/USERNAME4) |
+| Member 1 — E.Pragnya Sree | Project Lead / Backend | [GitHub](https://github.com/pragnyasree21-iij) |
+| Member 2 — D.Gayathri | Frontend Development | [GitHub](https://share.google/7QqQ1ZBtVO9o0k52q) |
+| Member 3 — G.Vijaya  | AI / ML Integration | [GitHub](https://github.com/Vijaya723805) |
+| Member 4 — P.Tapasya valli  | Testing / Documentation | [GitHub](https://github.com/TapasyaValli) |
+| Member 4 — Y.Poornitha | Testing / Documentation | [GitHub](https://github.com/Poornitha2023) |
+| Member 4 — P.Venkati | Testing / Documentation | [GitHub](https://github.com/Venkatipaila7306) |
 
 > Replace all placeholder names and usernames with the real contributors. Adjust responsibilities to reflect the actual work performed.
 
