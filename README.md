@@ -226,59 +226,39 @@ Additional features:
 
 ## 🖥️ Application Preview
 
-Screenshots are one of the most important additions to a hackathon README. They help judges understand your actual application before reading the technical documentation.
-
-**Recommended screenshots to add:**
-
-| Screenshot | What it should show |
-|---|---|
-| Dashboard | Main dashboard and Golden Hour indicator |
-| Evidence Upload | Uploading fraud evidence |
-| AI Extraction | Extracted transaction details |
-| Verification | Evidence verification results |
-| AI Assistant | Multilingual chatbot |
-| Complaint Studio | Generated complaint documents |
-| Emergency Tracking | Checklist and case timeline |
-
-### 📸 Add Your Screenshots Here
-
-Create this folder in your repository:
-
-```text
-docs/
-└── screenshots/
-    ├── dashboard.png
-    ├── evidence-upload.png
-    ├── ai-extraction.png
-    ├── verification.png
-    ├── ai-assistant.png
-    ├── complaint-studio.png
-    └── emergency-tracking.png
-```
-
-Then add the following gallery after uploading your actual screenshots:
+Explore the GoldenHour interface and its main features.
 
 <div align="center">
 
-### 🏠 Dashboard
+### 🏠 GoldenHour Dashboard
 
-<img src="docs/screenshots/dashboard.png" width="90%" alt="GoldenHour Dashboard"/>
+<img src="docs/screenshots/01-goldenhour-dashboard.png" width="95%" alt="GoldenHour Dashboard"/>
 
-### 📂 Evidence Collection
+### 📂 Evidence Upload
 
-<img src="docs/screenshots/evidence-upload.png" width="90%" alt="Evidence Upload"/>
+<img src="docs/screenshots/02-evidence-upload.png" width="95%" alt="Evidence Upload"/>
 
-### 🤖 AI Assistant
+### 💬 AI Assistant
 
-<img src="docs/screenshots/ai-assistant.png" width="90%" alt="Multilingual AI Assistant"/>
+<img src="docs/screenshots/03-ai-assistant.png" width="95%" alt="AI Assistant"/>
+
+### 🌐 Telugu AI Assistant
+
+<img src="docs/screenshots/04-ai-assistant-telugu.png" width="95%" alt="Telugu AI Assistant"/>
 
 ### 📝 Complaint Generation
 
-<img src="docs/screenshots/complaint-studio.png" width="90%" alt="Complaint Studio"/>
+<img src="docs/screenshots/05-complaint-generation.png" width="95%" alt="Complaint Generation"/>
+
+### 🤖 AI Evidence Extraction
+
+<img src="docs/screenshots/06-ai-evidence-extraction.png" width="95%" alt="AI Evidence Extraction"/>
+
+### ✨ Application Interface
+
+<img src="docs/screenshots/07-goldenhour-interface.png" width="95%" alt="GoldenHour Application Interface"/>
 
 </div>
-
-> Replace the screenshot files with real images from your deployed application. Until then, you can leave this gallery commented out or remove it.
 
 ---
 
@@ -370,6 +350,14 @@ GoldenHour/
 ├── demo_evidence/
 ├── docs/
 │   └── screenshots/
+│       ├── 01-goldenhour-dashboard.png
+│       ├── 02-evidence-upload.png
+│       ├── 03-ai-assistant.png
+│       ├── 04-ai-assistant-telugu.png
+│       ├── 05-complaint-generation.png
+│       ├── 06-ai-evidence-extraction.png
+│       └── 07-goldenhour-interface.png
+│
 ├── supabase/
 │   └── migrations/
 │
