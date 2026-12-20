@@ -64,7 +64,11 @@ function getApiBaseUrl(): string {
     const host = window.location.hostname || "127.0.0.1";
     return `http://${host}:8001/api/v1`;
   }
-  return process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8001/api/v1";
+  if (process.env.NEXT_PUBLIC_API_URL) return process.env.NEXT_PUBLIC_API_URL;
+  if (typeof window !== "undefined" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
+    return "https://goldenhour-egic.onrender.com/api/v1";
+  }
+  return "http://127.0.0.1:8001/api/v1";
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
