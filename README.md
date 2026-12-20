@@ -41,7 +41,7 @@ An intelligent fraud-response platform that helps UPI fraud victims organize evi
 | Section | Section | Section |
 |---|---|---|
 | [About](#-about-the-project) | [Features](#-key-features) | [Architecture](#️-system-architecture) |
-| [Screenshots](#-application-preview) | [Tech Stack](#️-technology-stack) | [Project Structure](#-project-structure) |
+| [Tech Stack](#️-technology-stack) | [Project Structure](#-project-structure) |
 | [Installation](#️-installation-and-setup) | [Environment](#-environment-configuration) | [API Reference](#-api-documentation) |
 | [Demo](#-judge-demo-guide) | [Testing](#-testing-and-evaluation) | [Security](#-security-and-responsible-ai) |
 | [Team](#-team-and-contributors) | [Acknowledgements](#-acknowledgements) | [License](#-license) |
