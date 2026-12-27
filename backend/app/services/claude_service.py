@@ -801,7 +801,12 @@ class ClaudeService:
         def _analyze_one(item_obj: dict) -> Dict[str, Any]:
             p = item_obj.get("local_path") or item_obj.get("storage_path") or ""
             ct = item_obj.get("content_type", "image/png")
-            return self.analyze_evidence(file_path=p, mime_type=ct)
+            from app.services import intake_cache
+            before = intake_cache.fingerprint(p)
+            analysis = self.analyze_evidence(file_path=p, mime_type=ct)
+            if before and before == intake_cache.fingerprint(p):
+                intake_cache.remember(item_obj.get("owner_id"), item_obj.get("evidence_id"), before, analysis)
+            return analysis
 
         if len(file_items) > 1:
             with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(file_items))) as pool:

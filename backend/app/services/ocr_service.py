@@ -1,3 +1,4 @@
+import threading
 import os
 import io
 import asyncio
@@ -5,6 +6,10 @@ import concurrent.futures
 from pathlib import Path
 from typing import Dict, Any, Optional
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps, ImageStat
+# Limit simultaneous image buffers in a single worker.
+_OCR_LOCK = threading.Lock()
+# Reuse one OCR thread across request callers.
+_OCR_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="ocr")
 
 # Windows Native OCR support via winsdk
 WINSDK_AVAILABLE = False
@@ -39,7 +44,7 @@ class OCRService:
 
         if RAPIDOCR_AVAILABLE:
             try:
-                self.rapid_engine = RapidOCR()
+                self.rapid_engine = RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1)
             except Exception as e:
                 print(f"[OCRService] RapidOCR initialization error: {e}")
                 self.rapid_engine = None
@@ -202,6 +207,13 @@ class OCRService:
             return default_metrics
 
     def extract_text(self, file_path: str) -> Dict[str, Any]:
+        return _OCR_EXECUTOR.submit(self._extract_text_locked, file_path).result()
+
+    def _extract_text_locked(self, file_path: str) -> Dict[str, Any]:
+        with _OCR_LOCK:
+            return self._extract_text_unlocked(file_path)
+
+    def _extract_text_unlocked(self, file_path: str) -> Dict[str, Any]:
         """
         Extracts raw textual strings from actual transaction screenshots.
         No hardcoded fake mock responses are ever returned.

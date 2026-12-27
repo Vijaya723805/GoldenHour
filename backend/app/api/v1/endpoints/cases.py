@@ -35,12 +35,14 @@ def create_fraud_case(
     """
     new_case = dashboard_service.create_case(victim.id, req)
 
+    from app.services import intake_cache
     for ev in new_case.evidence_items:
         extraction_service.extract_evidence(
             case_id=new_case.id,
             evidence_id=ev.id,
             file_path=ev.storage_path,
             file_name=ev.file_name,
+            prior_analysis=intake_cache.take(victim.id, ev.id, ev.storage_path),
             category=ev.category.value if hasattr(ev.category, "value") else str(ev.category),
         )
         if req.extraction_confirmed:

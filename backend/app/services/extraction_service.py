@@ -315,7 +315,8 @@ class ExtractionService:
         evidence_id: str,
         file_path: str,
         file_name: str,
-        category: str = "UPI_RECEIPT"
+        category: str = "UPI_RECEIPT",
+        prior_analysis: Optional[Dict[str, Any]] = None,
     ) -> EvidenceExtractionResult:
         """
         Executes the AI Vision + OCR extraction pipeline on the specified evidence file.
@@ -332,7 +333,9 @@ class ExtractionService:
         now = datetime.now()
 
         # Step 1: Delegate to the existing working Claude Vision + OCR extraction pipeline
-        analysis = claude_service.analyze_evidence(file_path=file_path)
+        analysis = prior_analysis
+        if analysis is None:
+            analysis = claude_service.analyze_evidence(file_path=file_path)
         tx = analysis.get("transaction", {}) or {}
         sanitized_text = analysis.get("raw_text_summary") or ""
         if sanitized_text == "No text recognized by OCR from image.":
