@@ -48,6 +48,7 @@ class ClaudeService:
         """
         # If Claude client is configured and file exists, invoke actual Claude Vision API
         if self.client and file_path and os.path.exists(file_path):
+            vision_started = time.monotonic()
             try:
                 with open(file_path, "rb") as img_f:
                     img_bytes = img_f.read()
@@ -115,7 +116,7 @@ class ClaudeService:
                 raw_summary = parsed.get("raw_text_summary", "")
                 sanitized_summary, redacted = validation_service.inspect_and_sanitize_text(raw_summary)
 
-                return {
+                result = {
                     "transaction": parsed.get("transaction", {}),
                     "detected_category": parsed.get("detected_category", "UNAUTHORIZED_UPI_DEBIT"),
                     "confidence_score": float(parsed.get("confidence_score", 0.95)),
@@ -123,12 +124,18 @@ class ClaudeService:
                     "redacted_sensitive_data": redacted,
                     "security_flags": ["Analyzed with Claude 3.5 Sonnet Vision"]
                 }
+                print(f"[ExtractionTiming] stage=vision outcome=success ms={(time.monotonic() - vision_started) * 1000:.0f}", flush=True)
+                return result
             except Exception as e:
                 # Log and fallback to genuine OCR extraction
-                pass
+                print(f"[ExtractionTiming] stage=vision outcome=fallback error={type(e).__name__} ms={(time.monotonic() - vision_started) * 1000:.0f}", flush=True)
 
         # Real OCR + Pattern Extraction Engine (operates locally without third-party API)
-        return self._extract_from_ocr(file_path, ocr_result=ocr_result)
+        ocr_started = time.monotonic()
+        try:
+            return self._extract_from_ocr(file_path, ocr_result=ocr_result)
+        finally:
+            print(f"[ExtractionTiming] stage=ocr ms={(time.monotonic() - ocr_started) * 1000:.0f}", flush=True)
 
     @staticmethod
     def _compute_field_confidence(
