@@ -60,7 +60,7 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 function getApiBaseUrl(): string {
-  if (typeof window !== "undefined") {
+  if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") {
     const host = window.location.hostname || "127.0.0.1";
     return `http://${host}:8001/api/v1`;
   }
